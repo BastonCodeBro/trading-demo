@@ -13,6 +13,9 @@ Premi **▶ Avvia bot** nella barra laterale: la gara comincia. Il primo ciclo r
 
 ## ☁️ Online, anche a PC spento
 
+**Dashboard:** <https://trading-demo-bastoncodebro.streamlit.app> ·
+**Bot:** <https://github.com/BastonCodeBro/trading-demo/actions>
+
 - **Il bot** gira gratis su GitHub Actions ogni 15 minuti (file `.github/workflows/bot.yml`).
   I portafogli vengono salvati nel ramo `dati` del repository.
   Lo trovi in GitHub → scheda **Actions** → "Bot trading demo": da lì puoi anche farlo girare subito
