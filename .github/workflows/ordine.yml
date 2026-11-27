@@ -1,0 +1,19 @@
+# Appena arriva un ordine dalla dashboard web, fa partire subito il bot (ramo main).
+name: Nuovo ordine dal sito
+
+on:
+  push:
+    branches: [ordini]
+
+permissions:
+  actions: write
+
+jobs:
+  avvia-bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Fai partire il bot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run bot.yml --ref main -R "${{ github.repository }}"
