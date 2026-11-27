@@ -447,11 +447,11 @@ def pagina_storico() -> None:
         sezione("🔎 Tutte le operazioni")
         scelti = st.pills("Portafogli", nomi, selection_mode="multi", default=nomi, key="st_port")
         f = st.columns([3, 2])
-        tipo = f[0].pills("Tipo", ["Tutte", "Acquisti", "Vendite allo scoperto", "Chiusure"],
+        tipo = f[0].pills("Tipo", ["Tutte", "Rialzi", "Ribassi", "Chiusure"],
                           default="Tutte", key="st_tipo") or "Tutte"
         cerca = f[1].text_input("Cerca", placeholder="🔎 BTC, Apple, oro…", key="st_cerca")
         t = tutte[tutte["portafoglio"].isin(scelti or nomi)]
-        filtro = {"Acquisti": "APRI LONG", "Vendite allo scoperto": "APRI SHORT"}
+        filtro = {"Rialzi": "APRI LONG", "Ribassi": "APRI SHORT"}
         if tipo in filtro:
             t = t[t["azione"] == filtro[tipo]]
         elif tipo == "Chiusure":
