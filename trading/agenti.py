@@ -41,7 +41,7 @@ PERSONE = {
         "descrizione": "Compra i ribassi esagerati, ma solo nei mercati che nel lungo periodo salgono (e vende i "
                        "rimbalzi esagerati in quelli che scendono). Sta lontano dai mercati troppo nervosi e incassa "
                        "in fretta quando il prezzo torna alla normalità.",
-        "rischio": dict(soglia_entrata=0.30, soglia_uscita=0.05, max_posizioni=12, max_per_categoria=4,
+        "rischio": dict(soglia_entrata=0.45, soglia_uscita=0.05, max_posizioni=12, max_per_categoria=4,
                         rischio_pct=0.3, max_peso_pct=10, stop_atr=6.0, tp_r=1.5, trailing=False, rotazione=False),
     },
     "sofia": {
@@ -119,9 +119,9 @@ def punteggio(persona: str, f: pd.DataFrame) -> pd.Series:
         esagerato = ((s > 0) & (iv < -0.7)) | ((s < 0) & (iv > 0.7))  # già salito/sceso troppo
         s = np.where(esagerato, s * 0.6, s)
     elif persona == "marco":
-        lungo_su, lungo_giu = tl > 0.25, tl < -0.25
-        s = np.where(lungo_su & (iv > 0.3), 0.55 * iv + 0.30 * tl + 0.15 * np.clip(acc, 0, 1),
-            np.where(lungo_giu & (iv < -0.3), 0.55 * iv + 0.30 * tl + 0.15 * np.clip(acc, -1, 0), 0.0))
+        lungo_su, lungo_giu = tl > 0.20, tl < -0.20
+        base = 0.65 * iv + 0.20 * tl + 0.15 * np.where(lungo_su, np.clip(acc, 0, 1), np.clip(acc, -1, 0))
+        s = np.where((lungo_su & (iv > 0)) | (lungo_giu & (iv < 0)), base, 0.0)
         s = s + np.where(s != 0, 0.15 * sen, 0.0)
         s = np.where(turb > 0.7, s * 0.5, s)
     elif persona == "sofia":
