@@ -11,6 +11,7 @@ Uso:
     python bot.py --una-volta  # esegue un solo ciclo (utile per provare)
 """
 import argparse
+import json
 import os
 import time
 from datetime import datetime, timezone
@@ -18,18 +19,67 @@ from datetime import datetime, timezone
 import numpy as np
 
 from trading.broker import Broker, Sistema, valore_posizione
-from trading.config import SISTEMA_DB, carica_config, db_portafoglio
-from trading.dati import mercato_aperto, scarica_molti
+from trading.config import BASE, SISTEMA_DB, carica_config, db_portafoglio
+from trading.dati import mercato_aperto, scarica_candele, scarica_molti
 from trading.strategie import STRATEGIE, calcola_segnale, parametri_completi
 from trading.universo import universo_attivo
 
 CANDELE = 700  # storico usato per i segnali (l'agente IA ne ha bisogno di parecchio)
 SEGNALE_FRESCO = 3  # si entra solo su segnali nati da al massimo 3 candele: niente treni già partiti
+CARTELLA_ORDINI = BASE / "ordini"  # ordini manuali inviati dal sito
 
 
 def apri_portafogli(cfg: dict) -> dict[str, tuple[dict, Broker]]:
     return {p["id"]: (p, Broker(db_portafoglio(p["id"]), p["capitale"], nome=p["nome"]))
             for p in cfg["portafogli"]}
+
+
+def esegui_ordini(sistema: Sistema, cfg: dict, pid: str, broker: Broker, prezzi: dict, aperti: dict) -> None:
+    """Esegue gli ordini manuali arrivati dal sito (file JSON nella cartella ordini/, ramo "ordini" su GitHub)."""
+    if not CARTELLA_ORDINI.exists():
+        return
+    fatti = broker.id_ordini()
+    creato = datetime.fromisoformat(broker.conto()["creato"])
+    adesso = datetime.now(timezone.utc)
+    for f in sorted(CARTELLA_ORDINI.glob("*.json")):
+        if f.stem in fatti:
+            continue
+        try:
+            o = json.loads(f.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if o.get("portafoglio") != pid:
+            continue
+        simbolo, mercato = str(o.get("simbolo", "")), str(o.get("mercato", ""))
+        azione, importo = o.get("azione"), float(o.get("importo") or 0)
+        try:
+            inviato = datetime.fromisoformat(o["ts"])
+            if inviato < creato:
+                continue  # ordine di prima di un azzeramento del portafoglio
+            if (adesso - inviato).total_seconds() > 3600:
+                raise ValueError("scaduto: è rimasto in attesa più di un'ora")
+            if azione not in ("long", "short", "chiudi") or not simbolo or not 0 <= importo <= 1e7:
+                raise ValueError("ordine non valido")
+            if simbolo in prezzi:
+                prezzo, aperto = prezzi[simbolo], aperti[simbolo]
+            else:
+                df = scarica_candele(simbolo, mercato, cfg["intervallo"], 5)
+                prezzo, aperto = float(df.close.iloc[-1]), mercato_aperto(df, cfg["intervallo"], mercato)
+            if not aperto:
+                raise ValueError("il mercato è chiuso")
+            comm, slip = cfg["commissione_pct"], cfg["slippage_pct"]
+            if azione == "chiudi":
+                r = broker.chiudi(simbolo, prezzo, comm, slip, "ordine dal sito")
+                esito = f"✅ chiuso a {r['prezzo']:,.4f}, P&L {r['pnl']:+,.2f} $"
+            else:
+                verso = 1 if azione == "long" else -1
+                r = broker.apri(simbolo, mercato, verso, importo, prezzo, comm, slip,
+                                cfg["stop_loss_pct"], cfg["take_profit_pct"], "ordine dal sito")
+                esito = f"✅ eseguito a {r['prezzo']:,.4f} ({r['importo']:,.2f} $)"
+        except Exception as e:
+            esito = f"❌ rifiutato: {e}"
+        broker.registra_ordine(f.stem, simbolo, azione, importo, esito)
+        sistema.log(f"Ordine dal sito {azione} {simbolo}: {esito}")
 
 
 def ciclo(sistema: Sistema, cfg: dict) -> None:
@@ -71,6 +121,8 @@ def ciclo(sistema: Sistema, cfg: dict) -> None:
     sl_pct, tp_pct = cfg["stop_loss_pct"], cfg["take_profit_pct"]
 
     for pid, (pcfg, broker) in portafogli.items():
+        if pcfg["strategia"] == "manuale":
+            esegui_ordini(sistema, cfg, pid, broker, prezzi, aperti)
         broker.aggiorna_prezzi({s: prezzi[s] for s in (p["simbolo"] for p in broker.posizioni()) if s in prezzi})
         strategia = pcfg["strategia"]
         if not pcfg.get("attivo", True) or strategia not in STRATEGIE:  # "manuale" o disattivato

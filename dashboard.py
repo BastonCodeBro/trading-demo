@@ -1,10 +1,14 @@
 """Dashboard web della piattaforma DEMO.  Avvio:  streamlit run dashboard.py"""
+import base64
+import hmac
+import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -37,6 +41,43 @@ REMOTO = (os.environ.get("DATI_REMOTI") or cfg.get("dati_remoti") or "").rstrip(
 SUL_WEB = bool(os.environ.get("DATI_REMOTI")) or str(BASE).startswith("/mount/src")  # Streamlit Cloud
 
 
+def segreto(nome: str) -> str | None:
+    """Legge un segreto: variabile d'ambiente oppure Secrets di Streamlit (sul sito)."""
+    if os.environ.get(nome):
+        return os.environ[nome]
+    try:
+        return st.secrets.get(nome)
+    except Exception:
+        return None
+
+
+def parti_remoto() -> list[str]:
+    """https://raw.githubusercontent.com/UTENTE/REPO/RAMO/CARTELLA -> [UTENTE, REPO, RAMO, CARTELLA]"""
+    p = REMOTO.split("/")
+    return [p[3], p[4], p[5], "/".join(p[6:])] if len(p) > 6 else []
+
+
+def repo_github() -> str:
+    p = parti_remoto()
+    return f"{p[0]}/{p[1]}" if p else ""
+
+
+def github_api(metodo: str, percorso: str, corpo: dict | None = None):
+    """API di GitHub: con il token dei Secrets (sul sito) oppure con il comando gh già collegato (sul PC)."""
+    token = segreto("GITHUB_TOKEN")
+    if token:
+        r = requests.request(metodo, f"https://api.github.com/{percorso}", json=corpo, timeout=30,
+                             headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"})
+        if r.status_code >= 400:
+            raise RuntimeError(f"GitHub ha risposto {r.status_code}: {r.json().get('message', r.text)[:200]}")
+        return r.json()
+    r = subprocess.run(["gh", "api", "-X", metodo, percorso, "--input", "-"], input=json.dumps(corpo or {}),
+                       capture_output=True, text=True, timeout=60)
+    if r.returncode != 0:
+        raise RuntimeError((r.stderr or r.stdout).strip()[:300])
+    return json.loads(r.stdout or "null")
+
+
 @st.cache_data(ttl=60, show_spinner=False)
 def scarica_remoti(url: str, ids: tuple) -> str:
     radice = Path(tempfile.gettempdir()) / "trading_demo_remoto"
@@ -46,8 +87,14 @@ def scarica_remoti(url: str, ids: tuple) -> str:
             shutil.rmtree(vecchia, ignore_errors=True)
     cartella = radice / str(adesso)
     cartella.mkdir(parents=True, exist_ok=True)
+    token, p = segreto("GITHUB_TOKEN"), parti_remoto()
     for nome in ["sistema.db"] + [f"portafoglio_{i}.db" for i in ids]:
-        r = requests.get(f"{url}/{nome}", timeout=30)
+        if token and p:  # API di GitHub: dati freschi, senza la cache di qualche minuto di raw.githubusercontent
+            r = requests.get(f"https://api.github.com/repos/{p[0]}/{p[1]}/contents/{p[3]}/{nome}?ref={p[2]}",
+                             headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github.raw"},
+                             timeout=30)
+        else:
+            r = requests.get(f"{url}/{nome}", timeout=30)
         if r.status_code == 404:
             continue  # portafoglio non ancora creato dal bot
         r.raise_for_status()
@@ -142,6 +189,9 @@ def pannello_cloud() -> None:
         st.info("☁️ Bot nel cloud: in attesa del primo giro")
     st.caption(f"Gira su GitHub Actions ogni 15 minuti, anche a PC spento. {len(universo_attivo(cfg))} mercati · "
                f"candele {cfg['intervallo']}. La pagina si aggiorna da sola.")
+    if st.button("🔄 Aggiorna ora", width="stretch"):
+        scarica_remoti.clear()
+        st.rerun()
     if pagina_github():
         st.link_button("Apri il bot su GitHub", pagina_github() + "/actions", width="stretch")
 
@@ -325,11 +375,70 @@ def dettaglio_portafoglio(p: dict) -> None:
         st.caption("Nessuna operazione ancora.")
 
 
+def accesso_ordini() -> bool:
+    """Sul sito gli ordini richiedono la password (segreto PASSWORD_ORDINI) e il token GitHub (GITHUB_TOKEN)."""
+    if not SUL_WEB:
+        return True  # sul tuo PC non serve
+    password, token = segreto("PASSWORD_ORDINI"), segreto("GITHUB_TOKEN")
+    if not (password and token):
+        st.info("Gli ordini dal sito non sono ancora attivi: vanno impostati la password e il token GitHub "
+                "nei Secrets dell'app su Streamlit (vedi il README del progetto).")
+        return False
+    if st.session_state.get("ordini_ok"):
+        return True
+    with st.form("accesso"):
+        tentativo = st.text_input("Password per fare ordini", type="password")
+        if st.form_submit_button("Entra"):
+            if hmac.compare_digest(tentativo.encode(), password.encode()):
+                st.session_state["ordini_ok"] = True
+                st.rerun()
+            st.error("Password sbagliata")
+    return False
+
+
+def invia_ordine(portafoglio: str, simbolo: str, mercato: str, azione: str, importo: float) -> str:
+    """Salva l'ordine come file nel ramo "ordini" su GitHub: il bot parte subito e lo esegue."""
+    adesso = datetime.now(timezone.utc)
+    id_ordine = f"{adesso:%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:6]}"
+    ordine = {"id": id_ordine, "ts": adesso.isoformat(timespec="seconds"), "portafoglio": portafoglio,
+              "simbolo": simbolo, "mercato": mercato, "azione": azione, "importo": round(float(importo), 2)}
+    contenuto = base64.b64encode(json.dumps(ordine, ensure_ascii=False, indent=1).encode()).decode()
+    github_api("PUT", f"repos/{repo_github()}/contents/ordini/{id_ordine}.json",
+               {"message": f"Ordine {azione} {simbolo}", "content": contenuto, "branch": "ordini"})
+    return id_ordine
+
+
+@st.cache_data(ttl=20, show_spinner=False)
+def ordini_inviati() -> list[str]:
+    try:
+        file = github_api("GET", f"repos/{repo_github()}/contents/ordini?ref=ordini")
+        return sorted(f["name"][:-5] for f in file if f["name"].endswith(".json"))
+    except Exception:
+        return []
+
+
+@st.fragment(run_every=15)
+def stato_ordini(p: dict) -> None:
+    eseguiti = broker_di(p).ordini(20)
+    fatti = {o["id"] for o in eseguiti}
+    # in attesa: inviati nell'ultima ora e non ancora passati dal bot
+    un_ora_fa = datetime.now(timezone.utc).timestamp() - 3600
+    attesa = [o for o in ordini_inviati() if o not in fatti
+              and datetime.strptime(o[:15], "%Y%m%d-%H%M%S").replace(tzinfo=timezone.utc).timestamp() > un_ora_fa]
+    if attesa:
+        st.info(f"⏳ {len(attesa)} ordine/i in viaggio verso il bot: di solito arrivano in 1-3 minuti.")
+    if eseguiti:
+        t = pd.DataFrame(eseguiti)
+        t["ts"] = pd.to_datetime(t["ts"]).dt.tz_convert(None)
+        t["azione"] = t["azione"].map({"long": "🟢 compra", "short": "🔴 vendi allo scoperto", "chiudi": "✖ chiudi"})
+        st.dataframe(t[["ts", "simbolo", "azione", "importo", "esito"]], hide_index=True, width="stretch",
+                     column_config={"ts": st.column_config.DatetimeColumn("Eseguito (UTC)", format="DD/MM HH:mm"),
+                                    "importo": st.column_config.NumberColumn("Importo $", format="%.0f")})
+
+
 def ordine_manuale(p: dict) -> None:
     st.subheader("🎮 Fai la tua mossa")
-    if REMOTO:
-        st.info("Con il bot nel cloud gli ordini manuali non sono ancora disponibili: qui puoi vedere "
-                "il tuo portafoglio, ma non fare nuove operazioni.")
+    if not accesso_ordini():
         return
     b = broker_di(p)
     c = st.columns([2, 3, 1])
@@ -341,6 +450,21 @@ def ordine_manuale(p: dict) -> None:
     compra = b1.button("🟢 Compra (long)", width="stretch")
     short = b2.button("🔴 Vendi allo scoperto", width="stretch")
     chiudi = b3.button("✖ Chiudi posizione", width="stretch")
+
+    if REMOTO:  # il bot è nel cloud: l'ordine viaggia via GitHub
+        if compra or short or chiudi:
+            azione = "long" if compra else ("short" if short else "chiudi")
+            try:
+                with st.spinner("Invio l'ordine al bot…"):
+                    invia_ordine(p["id"], simbolo, cat, azione, importo)
+                ordini_inviati.clear()
+                st.success("📨 Ordine inviato! Il bot lo esegue tra 1-3 minuti al prezzo di quel momento "
+                           "(se il mercato è aperto). L'esito compare qui sotto.")
+            except Exception as e:
+                st.error(f"Ordine non inviato: {e}")
+        stato_ordini(p)
+        return
+
     if compra or short or chiudi:
         try:
             df = scarica_candele(simbolo, cat, cfg["intervallo"], 5)

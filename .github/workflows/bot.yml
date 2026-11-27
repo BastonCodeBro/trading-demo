@@ -3,6 +3,7 @@
 name: Bot trading demo
 
 on:
+  # gli ordini dal sito lo fanno partire subito tramite il workflow "ordine.yml" del ramo "ordini"
   schedule:
     - cron: "*/15 * * * *"   # ogni 15 minuti (GitHub può ritardare qualche minuto)
   workflow_dispatch:
@@ -26,6 +27,8 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: main
 
       - uses: actions/setup-python@v6
         with:
@@ -43,6 +46,12 @@ jobs:
             git checkout FETCH_HEAD -- dati/
           else
             echo "Primo avvio: i portafogli partono da zero"
+          fi
+
+      - name: Recupera gli ordini inviati dal sito
+        run: |
+          if git fetch --depth=1 origin ordini; then
+            git checkout FETCH_HEAD -- ordini/ || echo "Nessun ordine"
           fi
 
       - name: Giro del bot

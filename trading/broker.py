@@ -27,6 +27,8 @@ CREATE TABLE IF NOT EXISTS operazioni (
     id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, simbolo TEXT, mercato TEXT, azione TEXT,
     quantita REAL, prezzo REAL, commissione REAL, pnl REAL, motivo TEXT);
 CREATE TABLE IF NOT EXISTS equity (ts TEXT, valore REAL, cash REAL);
+CREATE TABLE IF NOT EXISTS ordini (
+    id TEXT PRIMARY KEY, ts TEXT, simbolo TEXT, azione TEXT, importo REAL, esito TEXT);
 CREATE TABLE IF NOT EXISTS stato (
     simbolo TEXT PRIMARY KEY, mercato TEXT, segnale INTEGER, prezzo REAL,
     blocco INTEGER, aperto INTEGER, aggiornato TEXT, nota TEXT);
@@ -215,6 +217,20 @@ class Broker(Sistema):
         with self._db() as c:
             return [dict(r) for r in c.execute("SELECT * FROM equity ORDER BY ts")]
 
+    # ------------------------------------------------------------------ ordini arrivati dal sito
+    def id_ordini(self) -> set[str]:
+        with self._db() as c:
+            return {r[0] for r in c.execute("SELECT id FROM ordini")}
+
+    def registra_ordine(self, id_ordine, simbolo, azione, importo, esito) -> None:
+        with self._db() as c:
+            c.execute("INSERT OR REPLACE INTO ordini VALUES (?,?,?,?,?,?)",
+                      (id_ordine, ora(), simbolo, azione, importo, esito))
+
+    def ordini(self, limite: int = 50) -> list[dict]:
+        with self._db() as c:
+            return [dict(r) for r in c.execute("SELECT * FROM ordini ORDER BY id DESC LIMIT ?", (limite,))]
+
     # ------------------------------------------------------------------ segnali osservati dal bot
     def stati(self) -> dict[str, dict]:
         with self._db() as c:
@@ -230,7 +246,7 @@ class Broker(Sistema):
     # ------------------------------------------------------------------ reset
     def reset(self, capitale: float) -> None:
         with self._db() as c:
-            for t in ("posizioni", "operazioni", "equity", "stato", "log"):
+            for t in ("posizioni", "operazioni", "equity", "stato", "log", "ordini"):
                 c.execute(f"DELETE FROM {t}")
             c.execute("UPDATE conto SET cash = ?, capitale_iniziale = ?, creato = ?", (capitale, capitale, ora()))
         self.log(f"Portafoglio azzerato con {capitale:,.2f} $")
