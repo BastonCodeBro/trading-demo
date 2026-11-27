@@ -31,7 +31,16 @@ CREATE TABLE IF NOT EXISTS ordini (
     id TEXT PRIMARY KEY, ts TEXT, simbolo TEXT, azione TEXT, importo REAL, esito TEXT);
 CREATE TABLE IF NOT EXISTS stato (
     simbolo TEXT PRIMARY KEY, mercato TEXT, segnale INTEGER, prezzo REAL,
-    blocco INTEGER, aperto INTEGER, aggiornato TEXT, nota TEXT);
+    blocco INTEGER, aperto INTEGER, aggiornato TEXT, nota TEXT, punteggio REAL);
+"""
+
+SCHEMA_NOTIZIE = """
+CREATE TABLE IF NOT EXISTS sentiment (
+    simbolo TEXT PRIMARY KEY, mercato TEXT, ts TEXT, punteggio REAL, notizie REAL, social REAL,
+    n_notizie INTEGER, n_social INTEGER, social_rialzo INTEGER, social_ribasso INTEGER);
+CREATE TABLE IF NOT EXISTS notizie (
+    simbolo TEXT, titolo TEXT, fonte TEXT, link TEXT, pubblicata TEXT, punteggio REAL,
+    PRIMARY KEY (simbolo, titolo));
 """
 
 NOME_DIREZIONE = {1: "LONG", -1: "SHORT"}
@@ -46,9 +55,9 @@ def valore_posizione(p: dict) -> float:
 
 
 class Sistema:
-    """Database con registro e impostazioni condivise (es. stato del bot)."""
+    """Database con registro, impostazioni condivise (es. stato del bot), notizie e sentiment."""
 
-    schema = SCHEMA_SISTEMA
+    schema = SCHEMA_SISTEMA + SCHEMA_NOTIZIE
 
     def __init__(self, db_path: Path, nome: str = ""):
         self.db_path, self.nome = Path(db_path), nome
@@ -84,6 +93,8 @@ class Sistema:
         """Tiene il database piccolo: cancella i log vecchi e riporta tutto nel file .db."""
         with self._db() as c:
             c.execute("DELETE FROM log WHERE id <= (SELECT MAX(id) FROM log) - ?", (max_log,))
+            if c.execute("SELECT 1 FROM sqlite_master WHERE name = 'notizie'").fetchone():
+                c.execute("DELETE FROM notizie WHERE pubblicata < datetime('now', '-3 days')")
         c = sqlite3.connect(self.db_path, timeout=30)
         try:
             c.execute("PRAGMA wal_checkpoint(TRUNCATE)")
@@ -103,6 +114,34 @@ class Sistema:
         with self._db() as c:
             c.execute("INSERT OR REPLACE INTO meta VALUES (?, ?)", (chiave, str(valore)))
 
+    # ------------------------------------------------------------------ notizie e sentiment
+    def salva_sentiment(self, a: dict) -> None:
+        with self._db() as c:
+            c.execute("INSERT OR REPLACE INTO sentiment VALUES (?,?,?,?,?,?,?,?,?,?)",
+                      (a["simbolo"], a["mercato"], ora(), a["punteggio"], a["notizie"], a["social"],
+                       a["n_notizie"], a["n_social"], a["social_rialzo"], a["social_ribasso"]))
+            c.executemany("INSERT OR REPLACE INTO notizie VALUES (?,?,?,?,?,?)",
+                          [(a["simbolo"], n["titolo"], n["fonte"], n["link"],
+                            n["ts"].astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"), n["punteggio"])
+                           for n in a["titoli"][:15]])
+
+    def sentimenti(self) -> dict[str, dict]:
+        with self._db() as c:
+            if not c.execute("SELECT 1 FROM sqlite_master WHERE name = 'sentiment'").fetchone():
+                return {}
+            return {r["simbolo"]: dict(r) for r in c.execute("SELECT * FROM sentiment")}
+
+    def ultime_notizie(self, limite: int = 200, simbolo: str | None = None) -> list[dict]:
+        with self._db() as c:
+            if not c.execute("SELECT 1 FROM sqlite_master WHERE name = 'notizie'").fetchone():
+                return []
+            if simbolo:
+                q = c.execute("SELECT * FROM notizie WHERE simbolo = ? ORDER BY pubblicata DESC LIMIT ?",
+                              (simbolo, limite))
+            else:
+                q = c.execute("SELECT * FROM notizie ORDER BY pubblicata DESC LIMIT ?", (limite,))
+            return [dict(r) for r in q]
+
 
 class Broker(Sistema):
     """Un portafoglio demo."""
@@ -112,6 +151,8 @@ class Broker(Sistema):
     def __init__(self, db_path: Path, capitale_iniziale: float = 10000.0, nome: str = ""):
         super().__init__(db_path, nome)
         with self._db() as c:
+            if "punteggio" not in {r[1] for r in c.execute("PRAGMA table_info(stato)")}:
+                c.execute("ALTER TABLE stato ADD COLUMN punteggio REAL")  # database creati prima degli agenti
             if c.execute("SELECT COUNT(*) FROM conto").fetchone()[0] == 0:
                 c.execute("INSERT INTO conto VALUES (1, ?, ?, ?)", (capitale_iniziale, capitale_iniziale, ora()))
 
@@ -134,6 +175,11 @@ class Broker(Sistema):
 
     def equity(self) -> float:
         return self.cash() + sum(valore_posizione(p) for p in self.posizioni())
+
+    def aggiorna_stop(self, simbolo: str, stop_loss: float) -> None:
+        """Sposta lo stop loss (stop mobile che segue il prezzo)."""
+        with self._db() as c:
+            c.execute("UPDATE posizioni SET stop_loss = ? WHERE simbolo = ?", (stop_loss, simbolo))
 
     def aggiorna_prezzi(self, prezzi: dict[str, float]) -> None:
         with self._db() as c:
@@ -237,11 +283,12 @@ class Broker(Sistema):
             return {r["simbolo"]: dict(r) for r in c.execute("SELECT * FROM stato")}
 
     def salva_stati(self, righe: list[tuple]) -> None:
-        """righe: (simbolo, mercato, segnale, prezzo, blocco, aperto, nota)"""
+        """righe: (simbolo, mercato, segnale, prezzo, blocco, aperto, nota[, punteggio])"""
         t = ora()
         with self._db() as c:
-            c.executemany("INSERT OR REPLACE INTO stato VALUES (?,?,?,?,?,?,?,?)",
-                          [(s, m, int(sg), p, int(b), int(a), t, n) for s, m, sg, p, b, a, n in righe])
+            c.executemany("INSERT OR REPLACE INTO stato VALUES (?,?,?,?,?,?,?,?,?)",
+                          [(r[0], r[1], int(r[2]), r[3], int(r[4]), int(r[5]), t, r[6], r[7] if len(r) > 7 else None)
+                           for r in righe])
 
     # ------------------------------------------------------------------ reset
     def reset(self, capitale: float) -> None:

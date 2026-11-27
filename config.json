@@ -7,21 +7,90 @@
   "allocazione_pct": 3,
   "stop_loss_pct": 3,
   "take_profit_pct": 6,
+  "notizie": {
+    "attive": true,
+    "soglia_entrata": 0.15,
+    "soglia_uscita": 0.45,
+    "minuti_cache": 60
+  },
   "portafogli": [
-    {"id": "trend", "nome": "🚀 Trend", "strategia": "sma_cross", "short": true, "capitale": 10000, "attivo": true},
-    {"id": "momentum", "nome": "⚡ Momentum", "strategia": "macd", "short": true, "capitale": 10000, "attivo": true},
-    {"id": "contrarian", "nome": "🔄 Contrarian", "strategia": "rsi", "short": true, "capitale": 10000, "attivo": true},
-    {"id": "breakout", "nome": "💥 Breakout", "strategia": "breakout", "short": true, "capitale": 10000, "attivo": true},
-    {"id": "ia", "nome": "🤖 Agente IA", "strategia": "agente_ia", "short": true, "capitale": 10000, "attivo": true},
-    {"id": "manuale", "nome": "🎮 Il tuo portafoglio", "strategia": "manuale", "short": true, "capitale": 10000, "attivo": true}
+    {
+      "id": "leonardo",
+      "nome": "🚀 Leonardo",
+      "strategia": "leonardo",
+      "short": true,
+      "capitale": 10000.0,
+      "attivo": true
+    },
+    {
+      "id": "giulia",
+      "nome": "⚡ Giulia",
+      "strategia": "giulia",
+      "short": true,
+      "capitale": 10000.0,
+      "attivo": true
+    },
+    {
+      "id": "marco",
+      "nome": "🔄 Marco",
+      "strategia": "marco",
+      "short": true,
+      "capitale": 10000.0,
+      "attivo": true
+    },
+    {
+      "id": "sofia",
+      "nome": "🌍 Sofia",
+      "strategia": "sofia",
+      "short": true,
+      "capitale": 10000.0,
+      "attivo": true
+    },
+    {
+      "id": "alessandro",
+      "nome": "🤖 Alessandro",
+      "strategia": "alessandro",
+      "short": true,
+      "capitale": 10000.0,
+      "attivo": true
+    },
+    {
+      "id": "manuale",
+      "nome": "🎮 Tu",
+      "strategia": "manuale",
+      "short": true,
+      "capitale": 10000,
+      "attivo": true
+    }
   ],
   "parametri_strategie": {
-    "sma_cross": {"veloce": 20, "lenta": 50},
-    "rsi": {"periodo": 14, "ipervenduto": 30, "ipercomprato": 70},
-    "bollinger": {"periodo": 20, "deviazioni": 2.0},
-    "macd": {"veloce": 12, "lenta": 26, "segnale": 9},
-    "breakout": {"periodo": 20},
-    "agente_ia": {"finestra": 500, "orizzonte": 12, "margine": 2.0, "riaddestra": 20}
+    "sma_cross": {
+      "veloce": 20,
+      "lenta": 50
+    },
+    "rsi": {
+      "periodo": 14,
+      "ipervenduto": 30,
+      "ipercomprato": 70
+    },
+    "bollinger": {
+      "periodo": 20,
+      "deviazioni": 2.0
+    },
+    "macd": {
+      "veloce": 12,
+      "lenta": 26,
+      "segnale": 9
+    },
+    "breakout": {
+      "periodo": 20
+    },
+    "agente_ia": {
+      "finestra": 500,
+      "orizzonte": 12,
+      "margine": 2.0,
+      "riaddestra": 20
+    }
   },
   "categorie_attive": {
     "crypto": true,

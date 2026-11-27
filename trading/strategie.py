@@ -207,3 +207,26 @@ def calcola_segnale(df: pd.DataFrame, strategia: str, parametri: dict | None = N
     if strategia not in STRATEGIE:
         raise ValueError(f"Strategia sconosciuta: {strategia}")
     return STRATEGIE[strategia]["funzione"](df, **parametri_completi(strategia, parametri))
+
+
+# --------------------------------------------------------------------------- i 5 agenti con nome
+# Nel bot vero ragionano su TUTTI i mercati insieme (vedi agenti.py). Qui c'è la loro versione "un mercato alla
+# volta", usata dal Backtest.
+from .agenti import PERSONE, segnale_singolo  # noqa: E402
+
+
+def _strategia_persona(persona: str):
+    def funzione(df, soglia_entrata, soglia_uscita):
+        return segnale_singolo(df, persona, soglia_entrata, soglia_uscita)
+    return funzione
+
+
+for _pid, _info in PERSONE.items():
+    STRATEGIE[_pid] = {
+        "nome": f"{_info['emoji']} {_info['nome']} · {_info['titolo']}",
+        "descrizione": _info["descrizione"],
+        "parametri": {"soglia_entrata": _info["rischio"]["soglia_entrata"],
+                      "soglia_uscita": _info["rischio"]["soglia_uscita"]},
+        "funzione": _strategia_persona(_pid),
+        "persona": True,
+    }
