@@ -239,7 +239,7 @@ CSS = """
 
 /* telefono / schermi stretti */
 @media (max-width: 640px) {
-  .block-container {padding-top: 1rem; padding-left: .8rem; padding-right: .8rem;}
+  .block-container {padding-top: 3.5rem; padding-left: .8rem; padding-right: .8rem;}
   .td-hero {flex-wrap: wrap; padding: .9rem 1rem; gap: .65rem; border-radius: 18px;}
   .td-hero .td-icona {font-size: 1.6rem; width: 2.8rem; height: 2.8rem; border-radius: 14px;}
   .td-hero h1 {font-size: 1.35rem !important;}
