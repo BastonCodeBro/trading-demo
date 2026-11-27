@@ -34,7 +34,7 @@ cfg = carica_config()
 #  - sul sito (Streamlit Cloud) l'indirizzo arriva dal segreto DATI_REMOTI: sola lettura
 #  - sul PC arriva da config.json ("dati_remoti"): le impostazioni salvate vengono inviate a GitHub
 REMOTO = (os.environ.get("DATI_REMOTI") or cfg.get("dati_remoti") or "").rstrip("/")
-SUL_WEB = bool(os.environ.get("DATI_REMOTI"))
+SUL_WEB = bool(os.environ.get("DATI_REMOTI")) or str(BASE).startswith("/mount/src")  # Streamlit Cloud
 
 
 @st.cache_data(ttl=60, show_spinner=False)
