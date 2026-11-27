@@ -26,15 +26,17 @@ import pandas as pd
 from trading.agenti import PERSONE, consenso, contesto, decidi, previsione_ia, punteggio
 from trading.broker import Broker, Sistema, valore_posizione
 from trading.fattori import calcola_fattori
-from trading.config import BASE, SISTEMA_DB, carica_config, db_portafoglio
+from trading.config import BASE, DATI_DIR, SISTEMA_DB, carica_config, db_portafoglio
 from trading.dati import mercato_aperto, scarica_candele, scarica_molti
 from trading.notizie import analizza_molti, paura_avidita_crypto
 from trading.strategie import STRATEGIE, calcola_segnale, parametri_completi
 from trading.universo import universo_attivo
+from trading.utenti import carica_giocatori_locali, come_portafoglio
 
 CANDELE = 700  # storico usato per i segnali (l'agente IA ne ha bisogno di parecchio)
 SEGNALE_FRESCO = 3  # si entra solo su segnali nati da al massimo 3 candele: niente treni già partiti
 CARTELLA_ORDINI = BASE / "ordini"  # ordini manuali inviati dal sito
+CARTELLA_GIOCATORI = BASE / "giocatori"  # profili dei giocatori registrati dal sito
 MAX_NOTIZIE_PER_GIRO = 80  # mercati di cui leggere notizie e social in un giro
 CANDIDATI_NOTIZIE = 15  # per ogni agente si leggono le notizie dei suoi 15 mercati più promettenti
 ORDINE_AGENTI = ["leonardo", "giulia", "marco", "alessandro", "sofia"]  # Sofia per ultima: guarda gli altri
@@ -47,8 +49,13 @@ NOTIZIE_PREDEFINITE = {
 
 
 def apri_portafogli(cfg: dict) -> dict[str, tuple[dict, Broker]]:
-    return {p["id"]: (p, Broker(db_portafoglio(p["id"]), p["capitale"], nome=p["nome"]))
-            for p in cfg["portafogli"]}
+    voci_pf = list(cfg["portafogli"])
+    esistenti = {p["id"] for p in voci_pf}
+    for g in carica_giocatori_locali(CARTELLA_GIOCATORI, solo_pubblici=True):
+        if g["id"] not in esistenti:
+            voci_pf.append(come_portafoglio(g))
+            esistenti.add(g["id"])
+    return {p["id"]: (p, Broker(db_portafoglio(p["id"]), p["capitale"], nome=p["nome"])) for p in voci_pf}
 
 
 def esegui_ordini(sistema: Sistema, cfg: dict, pid: str, broker: Broker, prezzi: dict, aperti: dict) -> None:
@@ -317,11 +324,23 @@ def ciclo(sistema: Sistema, cfg: dict) -> None:
     sl_pct, tp_pct = cfg["stop_loss_pct"], cfg["take_profit_pct"]
 
     for pid, (pcfg, broker) in portafogli.items():
-        if pcfg["strategia"] == "manuale":
+        if pcfg["strategia"] in ("manuale", "giocatore"):
             esegui_ordini(sistema, cfg, pid, broker, prezzi, aperti)
         broker.aggiorna_prezzi({s: prezzi[s] for s in (p["simbolo"] for p in broker.posizioni()) if s in prezzi})
         strategia = pcfg["strategia"]
-        if not pcfg.get("attivo", True) or strategia not in STRATEGIE:  # "manuale" o disattivato
+        if not pcfg.get("attivo", True) or strategia not in STRATEGIE:  # "manuale", "giocatore" o disattivato
+            if strategia in ("manuale", "giocatore") and pcfg.get("attivo", True):
+                for pos in broker.posizioni():
+                    sym = pos["simbolo"]
+                    if not aperti.get(sym) or sym not in prezzi:
+                        continue
+                    pr, d = prezzi[sym], pos["direzione"]
+                    if pos["stop_loss"] and d * (pr - pos["stop_loss"]) <= 0:
+                        broker.chiudi(sym, pr, comm, slip, "stop loss")
+                    elif pos["take_profit"] and d * (pr - pos["take_profit"]) >= 0:
+                        broker.chiudi(sym, pr, comm, slip, "take profit")
+                    elif valore_posizione({**pos, "ultimo_prezzo": pr}) <= 0:
+                        broker.chiudi(sym, pr, comm, slip, "liquidazione")
             broker.registra_equity()
             continue
         if strategia in PERSONE:
@@ -401,6 +420,9 @@ def ciclo(sistema: Sistema, cfg: dict) -> None:
     riepilogo = ", ".join(f"{p['nome']} {b.equity():,.0f}$" for p, b in portafogli.values())
     sistema.log(f"Ciclo completato. {riepilogo}")
     sistema.set_meta("ultimo_ciclo", datetime.now(timezone.utc).isoformat())
+    giocatori_pub = carica_giocatori_locali(CARTELLA_GIOCATORI, solo_pubblici=True)
+    DATI_DIR.mkdir(parents=True, exist_ok=True)
+    (DATI_DIR / "giocatori.json").write_text(json.dumps(giocatori_pub, ensure_ascii=False, indent=1), encoding="utf-8")
     for _, b in portafogli.values():
         b.manutenzione()
     sistema.manutenzione()

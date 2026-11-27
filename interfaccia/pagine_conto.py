@@ -15,12 +15,15 @@ from trading.dati import mercato_aperto, scarica_candele
 from trading.notizie import etichetta
 from trading.strategie import STRATEGIE
 from trading.universo import CATEGORIE, MERCATI, nome_simbolo
+from trading.utenti import AVATAR_GIOCATORI, come_portafoglio
 
-from .base import (FRECCIA, GRIGIO, PALETTE, SEGNALE, analisi_notizie, broker_di, cfg, chip, dollari,
-                   github_api, intestazione, nome_mercato, nome_strategia, portafogli, remoto, repo_github,
-                   segreto, sezione, sistema, stile_grafico, sul_web)
+from .base import (FRECCIA, GRIGIO, PALETTE, SEGNALE, accedi_giocatore, analisi_notizie, broker_di, cfg, chip,
+                   dollari, github_api, intestazione, nome_mercato, nome_strategia, portafogli, registra_giocatore,
+                   remoto, repo_github, scrittura_remota_attiva, segreto, sezione, sistema, stile_grafico, sul_web)
 
-MEDAGLIE = ["🥇", "🥈", "🥉", "4°", "5°", "6°", "7°", "8°"]
+
+def medaglia(i: int) -> str:
+    return ["🥇", "🥈", "🥉"][i] if i < 3 else f"{i + 1}°"
 
 
 def riepilogo(p: dict) -> dict:
@@ -45,20 +48,40 @@ def riepilogo(p: dict) -> dict:
 
 def pagina_classifica() -> None:
     intestazione("🏆", "Classifica",
-                 "Leonardo, Giulia, Marco, Sofia, Alessandro e il tuo portafoglio partono con 10.000 $ finti. Chi guadagna di più?")
+                 "Cinque agenti IA/quant e i giocatori registrati partono con 10.000 $ finti. Chi guadagna di più?")
+    giocatore = st.session_state.get("giocatore")
+    if not giocatore:
+        c_msg, c_btn = st.columns([4, 1.3])
+        c_msg.info("🎮 Vuoi sfidare gli agenti con **10.000 $ finti** ed entrare in classifica? "
+                   "Registrati gratis con un nickname e una password.")
+        if "_page_gioca" in st.session_state and c_btn.button("🎮 Gioca anche tu", type="primary", width="stretch"):
+            st.switch_page(st.session_state["_page_gioca"])
     classifica()
 
 
 @st.fragment(run_every=30)
 def classifica() -> None:
-    dati = sorted((riepilogo(p) for p in portafogli()), key=lambda r: r["rendimento"], reverse=True)
+    tutti = sorted((riepilogo(p) for p in portafogli()), key=lambda r: r["rendimento"], reverse=True)
+    pos_globale = {r["p"]["id"]: i for i, r in enumerate(tutti)}
+    ha_giocatori = any(r["p"].get("giocatore") for r in tutti)
+    dati = tutti
+    if ha_giocatori:
+        filtro = st.pills("Mostra", ["Tutti", "Solo agenti", "Solo giocatori"], default="Tutti",
+                          label_visibility="collapsed", key="cls_filtro") or "Tutti"
+        if filtro == "Solo agenti":
+            dati = [r for r in tutti if r["p"]["strategia"] in STRATEGIE]
+        elif filtro == "Solo giocatori":
+            dati = [r for r in tutti if r["p"].get("giocatore") or r["p"]["strategia"] == "manuale"]
 
+    loggato = (st.session_state.get("giocatore") or {}).get("id")
     for riga in range(0, len(dati), 3):
         colonne = st.columns(3)
-        for col, (i, r) in zip(colonne, enumerate(dati[riga:riga + 3], start=riga)):
+        for col, r in zip(colonne, dati[riga:riga + 3]):
             with col.container(border=True):
                 p = r["p"]
-                st.markdown(f"**{MEDAGLIE[i]} {p['nome']}**")
+                pos_idx = pos_globale[p["id"]]
+                tu_tag = " · ⭐ Tu" if loggato and p["id"] == loggato else ""
+                st.markdown(f"**{medaglia(pos_idx)} {p['nome']}{tu_tag}**")
                 st.caption(nome_strategia(p["strategia"]))
                 serie = (r["storico"]["valore"].tail(200).tolist() if len(r["storico"]) > 1 else None)
                 st.metric("Valore", dollari(r["valore"], 0), f"{r['rendimento']:+.2f}%", label_visibility="collapsed",
@@ -71,10 +94,28 @@ def classifica() -> None:
                     unsafe_allow_html=True,
                 )
 
+    if len(tutti) > 6:
+        with st.container(border=True):
+            sezione("🏅 Tabella classifica completa")
+            tab = pd.DataFrame([{
+                "Pos.": medaglia(i),
+                "Partecipante": r["p"]["nome"],
+                "Tipo": "Giocatore" if r["p"].get("giocatore") else ("Manuale" if r["p"]["strategia"] == "manuale" else "Agente"),
+                "Valore $": r["valore"],
+                "Rendimento %": r["rendimento"],
+                "Posizioni": r["long"] + r["short"],
+                "Vinte %": r["win_rate"],
+            } for i, r in enumerate(tutti)])
+            st.dataframe(tab, hide_index=True, width="stretch", column_config={
+                "Valore $": st.column_config.NumberColumn(format="%.2f $"),
+                "Rendimento %": st.column_config.NumberColumn(format="%+.2f%%"),
+                "Vinte %": st.column_config.NumberColumn(format="%.0f%%"),
+            })
+
     with st.container(border=True):
         sezione("📈 La gara nel tempo", "Rendimento di ogni portafoglio dall'inizio, in percentuale.")
         fig = go.Figure()
-        for i, r in enumerate(dati):
+        for i, r in enumerate(dati[:12]):
             s = r["storico"]
             if len(s) > 1:
                 fig.add_trace(go.Scatter(x=pd.to_datetime(s["ts"]), y=(s["valore"] / r["capitale"] - 1) * 100,
@@ -120,7 +161,7 @@ def pagina_portafogli() -> None:
 
 
 @st.fragment(run_every=30)
-def dettaglio(p: dict) -> None:
+def dettaglio(p: dict, gia_autenticato: bool = False) -> None:
     r = riepilogo(p)
     c = st.columns(4)
     c[0].metric("💰 Valore", dollari(r["valore"]), f"{r['rendimento']:+.2f}%", border=True)
@@ -133,15 +174,18 @@ def dettaglio(p: dict) -> None:
     st.caption(f"💸 Commissioni simulate pagate: **{dollari(r['commissioni'])}** · "
                f"Operazioni registrate: **{r['n_operazioni']}**")
 
-    manuale = p["strategia"] not in STRATEGIE
-    schede = (["🎮 Fai un ordine"] if manuale else []) + [
+    manuale = p["strategia"] == "manuale"
+    e_giocatore = p["strategia"] == "giocatore"
+    loggato_id = (st.session_state.get("giocatore") or {}).get("id")
+    puo_operare = manuale or (e_giocatore and (gia_autenticato or loggato_id == p["id"]))
+    schede = (["🎮 Fai un ordine"] if puo_operare else []) + [
         "📌 Posizioni aperte", "📜 Operazioni", "📈 Andamento"] + \
-        ([] if manuale else ["🔭 Cosa vede il bot"])
+        (["🔭 Cosa vede il bot"] if p["strategia"] in STRATEGIE else [])
     tabs = dict(zip(schede, st.tabs(schede)))
-    if manuale:
+    if puo_operare:
         with tabs["🎮 Fai un ordine"]:
-            ordine_manuale(p)
-    with tabs[schede[1 if manuale else 0]]:
+            ordine_manuale(p, gia_autenticato=gia_autenticato or (e_giocatore and loggato_id == p["id"]))
+    with tabs["📌 Posizioni aperte"]:
         tabella_posizioni(r["posizioni"])
     with tabs["📜 Operazioni"]:
         tabella_operazioni(r["broker"].operazioni(500))
@@ -158,7 +202,7 @@ def dettaglio(p: dict) -> None:
             st.plotly_chart(stile_grafico(fig, 320), width="stretch")
         else:
             st.info("Il grafico compare dopo un paio di giri del bot.")
-    if not manuale:
+    if p["strategia"] in STRATEGIE:
         with tabs["🔭 Cosa vede il bot"]:
             segnali_bot(r["broker"], p)
 
@@ -346,19 +390,24 @@ def scheda_notizie(simbolo: str, mercato: str) -> None:
                             f"[{n['titolo']}]({n['link']}) · *{n['fonte']}*")
 
 
-def ordine_manuale(p: dict) -> None:
-    if not accesso_ordini():
+def ordine_manuale(p: dict, gia_autenticato: bool = False) -> None:
+    if gia_autenticato:
+        if sul_web() and not segreto("GITHUB_TOKEN"):
+            st.info("Gli ordini dal sito non sono ancora attivi: manca `GITHUB_TOKEN` nei Secrets di Streamlit.")
+            return
+    elif not accesso_ordini():
         return
     c = st.columns([2, 3, 1.3])
-    cat = c[0].selectbox("Categoria", MERCATI, format_func=nome_mercato, key="man_cat")
+    cat = c[0].selectbox("Categoria", MERCATI, format_func=nome_mercato, key=f"man_cat_{p['id']}")
     simboli = CATEGORIE[cat]["simboli"]
-    simbolo = c[1].selectbox("Mercato", list(simboli), format_func=lambda s: f"{simboli[s]} · {s}", key="man_sim")
-    importo = c[2].number_input("Importo $", min_value=10.0, value=500.0, step=100.0)
+    simbolo = c[1].selectbox("Mercato", list(simboli), format_func=lambda s: f"{simboli[s]} · {s}",
+                             key=f"man_sim_{p['id']}")
+    importo = c[2].number_input("Importo $", min_value=10.0, value=500.0, step=100.0, key=f"man_imp_{p['id']}")
     scheda_notizie(simbolo, cat)
     b = st.columns(3)
-    compra = b[0].button("🟢 Compra (rialzo)", width="stretch", type="primary")
-    short = b[1].button("🔴 Vendi allo scoperto (ribasso)", width="stretch")
-    chiudi = b[2].button("✖ Chiudi la posizione", width="stretch")
+    compra = b[0].button("🟢 Compra (rialzo)", width="stretch", type="primary", key=f"man_buy_{p['id']}")
+    short = b[1].button("🔴 Vendi allo scoperto (ribasso)", width="stretch", key=f"man_short_{p['id']}")
+    chiudi = b[2].button("✖ Chiudi la posizione", width="stretch", key=f"man_close_{p['id']}")
     conf = cfg()
 
     if remoto():  # il bot è nel cloud: l'ordine viaggia via GitHub
@@ -470,3 +519,60 @@ def pagina_storico() -> None:
         tabella_operazioni(t.to_dict("records"), con_portafoglio=True, altezza=520)
         st.download_button("⬇️ Scarica lo storico (Excel/CSV)", t.to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig"),
                            "storico_operazioni.csv", "text/csv")
+
+
+# =========================================================================== GIOCA (REGISTRAZIONE E LOGIN)
+
+def pagina_gioca() -> None:
+    intestazione("🎮", "Gioca anche tu",
+                 "Registrati gratis, ricevi 10.000 $ virtuali come i 5 agenti ed entra in classifica.")
+    if g := st.session_state.get("giocatore"):
+        tutti = sorted((riepilogo(x) for x in portafogli()), key=lambda r: r["rendimento"], reverse=True)
+        pos_idx = next((i for i, r in enumerate(tutti) if r["p"]["id"] == g["id"]), None)
+        with st.container(border=True):
+            c1, c2 = st.columns([4, 1])
+            c1.markdown(f"### {g['emoji']} {g['nome']}")
+            c1.caption(f"Posizione attuale in classifica: **{medaglia(pos_idx)}** su {len(tutti)}"
+                       if pos_idx is not None else "Portafoglio pronto in classifica!")
+            if c2.button("🚪 Esci", width="stretch", key="gioca_logout"):
+                st.session_state.pop("giocatore", None)
+                st.rerun()
+        dettaglio(come_portafoglio(g), gia_autenticato=True)
+        return
+
+    if sul_web() and not scrittura_remota_attiva():
+        st.warning("Le registrazioni e gli ordini dal sito richiedono `GITHUB_TOKEN` nei Secrets dell'app su "
+                   "Streamlit (vedi la sezione *Ordini e registrazioni dal sito* nel README).")
+
+    tab_reg, tab_login = st.tabs(["✨ Registrati (10.000 $ gratis)", "🔑 Accedi"])
+    with tab_reg:
+        with st.form("form_reg"):
+            nome_r = st.text_input("Nome giocatore", max_chars=20, placeholder="es. Luca")
+            st.caption("Non serve email: scegli solo un nome per la classifica (3-20 caratteri) e una password.")
+            avatar_r = st.pills("Scegli un avatar", AVATAR_GIOCATORI, default=AVATAR_GIOCATORI[0],
+                                key="reg_avatar") or AVATAR_GIOCATORI[0]
+            pw1 = st.text_input("Password (almeno 6 caratteri)", type="password")
+            pw2 = st.text_input("Conferma password", type="password")
+            if st.form_submit_button("🚀 Crea il mio portafoglio da 10.000 $", type="primary"):
+                if pw1 != pw2:
+                    st.error("Le due password non coincidono.")
+                else:
+                    try:
+                        pub = registra_giocatore(nome_r, avatar_r, pw1)
+                        st.session_state["giocatore"] = pub
+                        st.success(f"Benvenuto {pub['emoji']} {pub['nome']}! Portafoglio da 10.000 $ creato.")
+                        st.rerun()
+                    except Exception as e:
+                        st.error(str(e))
+
+    with tab_login:
+        with st.form("form_login"):
+            nome_l = st.text_input("Nome giocatore", max_chars=20, placeholder="es. Luca")
+            pw_l = st.text_input("Password", type="password")
+            if st.form_submit_button("🔓 Entra nel tuo portafoglio", type="primary"):
+                try:
+                    pub = accedi_giocatore(nome_l, pw_l)
+                    st.session_state["giocatore"] = pub
+                    st.rerun()
+                except Exception as e:
+                    st.error(str(e))

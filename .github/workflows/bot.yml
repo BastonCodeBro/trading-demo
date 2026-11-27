@@ -52,6 +52,7 @@ jobs:
         run: |
           if git fetch --depth=1 origin ordini; then
             git checkout FETCH_HEAD -- ordini/ || echo "Nessun ordine"
+            git checkout FETCH_HEAD -- giocatori/ || echo "Nessun giocatore"
           fi
 
       - name: Giro del bot
@@ -62,6 +63,7 @@ jobs:
           rm -f dati/portafoglio_trend.db dati/portafoglio_momentum.db dati/portafoglio_contrarian.db dati/portafoglio_breakout.db dati/portafoglio_ia.db
           mkdir -p /tmp/pubblica/dati
           cp dati/*.db /tmp/pubblica/dati/
+          [ -f dati/giocatori.json ] && cp dati/giocatori.json /tmp/pubblica/dati/ || true
           cd /tmp/pubblica
           git init -q -b dati
           git config user.name "bot-trading-demo"

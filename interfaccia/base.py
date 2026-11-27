@@ -1,4 +1,5 @@
 """Dati, collegamento con GitHub e stile grafico condivisi da tutte le pagine della dashboard."""
+import base64
 import json
 import os
 import shutil
@@ -19,6 +20,10 @@ from trading.dati import scarica_candele
 from trading.notizie import analizza
 from trading.strategie import STRATEGIE
 from trading.universo import CATEGORIE, universo_attivo
+from trading.utenti import (carica_giocatori_locali, come_portafoglio, crea_profilo, profilo_pubblico,
+                            slug_giocatore, verifica_password)
+
+GIOCATORI_DIR = BASE / "giocatori"
 
 VERDE, ROSSO, VIOLA, AZZURRO, GRIGIO = "#22c55e", "#f43f5e", "#7c6cff", "#22d3ee", "#8b93a7"
 PALETTE = ["#7c6cff", "#22d3ee", "#f59e0b", "#f43f5e", "#22c55e", "#ec4899", "#a3e635", "#60a5fa"]
@@ -120,7 +125,7 @@ def cartella_dati() -> Path:
     if not remoto():
         return DATI_DIR
     try:
-        return Path(scarica_remoti(remoto(), tuple(p["id"] for p in cfg()["portafogli"])))
+        return Path(scarica_remoti(remoto(), tuple(p["id"] for p in portafogli())))
     except Exception as e:
         st.error(f"Non riesco a leggere i dati dal cloud ({e}). Riprova tra poco.")
         st.stop()
@@ -134,8 +139,139 @@ def broker_di(p: dict) -> Broker:
     return Broker(db_portafoglio(p["id"], cartella_dati()), p["capitale"], nome=p["nome"])
 
 
+def scrittura_remota_attiva() -> bool:
+    """True se è possibile registrare giocatori e inviare ordini (in locale sempre, sul sito serve GITHUB_TOKEN)."""
+    return (not sul_web()) or bool(segreto("GITHUB_TOKEN"))
+
+
+@st.cache_data(ttl=20, show_spinner=False)
+def elenco_giocatori_remoto(url: str) -> list[dict]:
+    """Legge il roster pubblico dei giocatori dal ramo dati e gli eventuali nuovi iscritti sul ramo ordini."""
+    token, p = segreto("GITHUB_TOKEN"), parti_remoto()
+    mappa: dict[str, dict] = {}
+    r = None
+    try:
+        if token and p:
+            r = requests.get(f"https://api.github.com/repos/{p[0]}/{p[1]}/contents/{p[3]}/giocatori.json?ref={p[2]}",
+                             headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github.raw"},
+                             timeout=15)
+        if r is None or r.status_code not in (200, 404):
+            r = requests.get(f"{url}/giocatori.json", timeout=15)
+        if r.status_code == 200:
+            for g in r.json():
+                if isinstance(g, dict) and g.get("id"):
+                    mappa[g["id"]] = profilo_pubblico(g)
+    except Exception:
+        pass
+
+    if token and p:
+        try:
+            r_dir = requests.get(f"https://api.github.com/repos/{p[0]}/{p[1]}/contents/giocatori?ref=ordini",
+                                 headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"},
+                                 timeout=15)
+            if r_dir.status_code == 200:
+                for item in r_dir.json():
+                    nome_f = item.get("name", "")
+                    if not nome_f.endswith(".json"):
+                        continue
+                    gid = nome_f[:-5]
+                    if gid in mappa:
+                        continue
+                    r_u = requests.get(
+                        f"https://api.github.com/repos/{p[0]}/{p[1]}/contents/giocatori/{nome_f}?ref=ordini",
+                        headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github.raw"},
+                        timeout=15,
+                    )
+                    if r_u.status_code == 200:
+                        g = r_u.json()
+                        if isinstance(g, dict) and g.get("id"):
+                            mappa[g["id"]] = profilo_pubblico(g)
+        except Exception:
+            pass
+    out = list(mappa.values())
+    out.sort(key=lambda x: (x.get("creato") or "", x["id"]))
+    return out
+
+
+def giocatori_registrati() -> list[dict]:
+    if not remoto():
+        return carica_giocatori_locali(GIOCATORI_DIR, solo_pubblici=True)
+    mappa = {g["id"]: g for g in elenco_giocatori_remoto(remoto())}
+    for g in st.session_state.get("giocatori_sessione", []):
+        if isinstance(g, dict) and g.get("id") and g["id"] not in mappa:
+            mappa[g["id"]] = profilo_pubblico(g)
+    out = list(mappa.values())
+    out.sort(key=lambda x: (x.get("creato") or "", x["id"]))
+    return out
+
+
+def carica_profilo_completo(gid: str) -> dict | None:
+    if not remoto():
+        f = GIOCATORI_DIR / f"{gid}.json"
+        if not f.exists():
+            return None
+        return json.loads(f.read_text(encoding="utf-8"))
+    token, p = segreto("GITHUB_TOKEN"), parti_remoto()
+    r = None
+    if token and p:
+        r = requests.get(f"https://api.github.com/repos/{p[0]}/{p[1]}/contents/giocatori/{gid}.json?ref=ordini",
+                         headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github.raw"},
+                         timeout=15)
+    elif p:
+        r = requests.get(f"https://raw.githubusercontent.com/{p[0]}/{p[1]}/ordini/giocatori/{gid}.json", timeout=15)
+    if r is None or r.status_code == 404:
+        return None
+    r.raise_for_status()
+    return r.json()
+
+
+def registra_giocatore(nome: str, emoji: str, password: str) -> dict:
+    profilo = crea_profilo(nome, emoji, password)
+    gid = profilo["id"]
+    if not remoto():
+        GIOCATORI_DIR.mkdir(parents=True, exist_ok=True)
+        dest = GIOCATORI_DIR / f"{gid}.json"
+        if dest.exists():
+            raise ValueError("Questo nome giocatore è già stato preso: scegline un altro.")
+        dest.write_text(json.dumps(profilo, ensure_ascii=False, indent=1), encoding="utf-8")
+        Broker(db_portafoglio(gid), profilo["capitale"], nome=f"{profilo['emoji']} {profilo['nome']}")
+        return profilo_pubblico(profilo)
+
+    if not scrittura_remota_attiva():
+        raise RuntimeError("Le registrazioni dal sito richiedono GITHUB_TOKEN nei Secrets di Streamlit.")
+    if carica_profilo_completo(gid) is not None:
+        raise ValueError("Questo nome giocatore è già stato preso: scegline un altro.")
+    contenuto = base64.b64encode(json.dumps(profilo, ensure_ascii=False, indent=1).encode()).decode()
+    github_api("PUT", f"repos/{repo_github()}/contents/giocatori/{gid}.json",
+               {"message": f"Nuovo giocatore: {profilo['nome']}", "content": contenuto, "branch": "ordini"})
+    pub = profilo_pubblico(profilo)
+    st.session_state.setdefault("giocatori_sessione", []).append(pub)
+    elenco_giocatori_remoto.clear()
+    scarica_remoti.clear()
+    return pub
+
+
+def accedi_giocatore(nome: str, password: str) -> dict:
+    try:
+        gid = slug_giocatore(nome)
+    except ValueError as e:
+        raise ValueError("Nome giocatore o password sbagliati.") from e
+    profilo = carica_profilo_completo(gid)
+    if not profilo or not verifica_password(password, profilo.get("salt", ""), profilo.get("password_hash", "")):
+        raise ValueError("Nome giocatore o password sbagliati.")
+    pub = profilo_pubblico(profilo)
+    if remoto():
+        esistenti = {g["id"] for g in st.session_state.get("giocatori_sessione", [])}
+        if pub["id"] not in esistenti:
+            st.session_state.setdefault("giocatori_sessione", []).append(pub)
+    return pub
+
+
 def portafogli() -> list[dict]:
-    return cfg()["portafogli"]
+    base = list(cfg()["portafogli"])
+    esistenti = {p["id"] for p in base}
+    extra = [come_portafoglio(g) for g in giocatori_registrati() if g["id"] not in esistenti]
+    return base + extra
 
 
 @st.cache_data(ttl=300, show_spinner="Scarico i prezzi…")
@@ -186,6 +322,8 @@ def dollari(x: float, decimali: int = 2) -> str:
 def nome_strategia(k: str) -> str:
     if k == "manuale":
         return "🎮 Manuale (giochi tu)"
+    if k == "giocatore":
+        return "👤 Giocatore"
     return STRATEGIE[k]["nome"] if k in STRATEGIE else k
 
 

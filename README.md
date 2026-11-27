@@ -27,11 +27,10 @@ Premi **▶ Avvia bot** nella barra laterale: la gara comincia. Il primo ciclo r
   Per tornare al bot sul PC basta svuotare quel valore (`"dati_remoti": ""`).
 - GitHub a volte ritarda i giri programmati di qualche minuto: è normale.
 
-### 🎮 Ordini manuali dal sito
-Nella pagina Portafogli → "🎮 Il tuo portafoglio" puoi comprare, vendere allo scoperto e chiudere
-anche dal sito, dopo aver inserito la password. L'ordine viene salvato nel ramo `ordini` del repository,
-il bot parte subito e lo esegue in 1-3 minuti al prezzo di quel momento (solo se il mercato è aperto).
-Gli ordini rimasti in attesa più di un'ora vengono scartati.
+### 🎮 Giocatori registrati e ordini manuali dal sito
+- Nella pagina **🎮 Gioca** chiunque può registrarsi gratis scegliendo solo un nome giocatore, un avatar e una password: riceve subito **10.000 $ virtuali**, può comprare, vendere allo scoperto e chiudere posizioni ed entra nella **🏆 Classifica** insieme ai 5 agenti.
+- Nella pagina Portafogli → "🎮 Tu" puoi operare con il portafoglio dell'amministratore dopo aver inserito `PASSWORD_ORDINI`.
+- Sia le registrazioni (`giocatori/`) sia gli ordini (`ordini/`) vengono salvati nel ramo `ordini` del repository: per gli ordini il bot parte subito e li esegue in 1-3 minuti al prezzo di quel momento (solo se il mercato è aperto). Gli ordini rimasti in attesa più di un'ora vengono scartati.
 
 Per attivarli (una volta sola):
 1. **Token GitHub** – <https://github.com/settings/personal-access-tokens/new>: nome `trading-demo-ordini`,
@@ -79,7 +78,8 @@ scommette solo se il guadagno previsto supera ampiamente le commissioni e poi co
 
 | Pagina | Cosa c'è |
 |---|---|
-| 🏆 **Classifica** | podio, rendimento dei 5 agenti e tuo, grafico comparativo nel tempo e spiegazione della gara |
+| 🏆 **Classifica** | podio, rendimento dei 5 agenti e di tutti i giocatori iscritti, grafico comparativo nel tempo |
+| 🎮 **Gioca** | registrazione gratis con nome e password per partire con 10.000 $ virtuali, fare ordini ed entrare in classifica |
 | 💼 **Portafogli** | posizioni long/short, commissioni pagate, cosa "vede" ogni agente (con punteggi, notizie e note), operazioni; per il tuo portafoglio gli ordini manuali |
 | 📜 **Storico** | riepilogo globale (con commissioni per portafoglio), grafico dei guadagni chiusi e registro completo di tutte le operazioni con le motivazioni di ogni scelta |
 | 📰 **Notizie** | indice paura/avidità crypto, umore medio delle notizie, titoli letti dal bot e analisi immediata su qualsiasi mercato |
