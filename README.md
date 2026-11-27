@@ -27,6 +27,24 @@ Premi **▶ Avvia bot** nella barra laterale: la gara comincia. Il primo ciclo r
   Per tornare al bot sul PC basta svuotare quel valore (`"dati_remoti": ""`).
 - GitHub a volte ritarda i giri programmati di qualche minuto: è normale.
 
+### 🎮 Ordini manuali dal sito
+Nella pagina Portafogli → "🎮 Il tuo portafoglio" puoi comprare, vendere allo scoperto e chiudere
+anche dal sito, dopo aver inserito la password. L'ordine viene salvato nel ramo `ordini` del repository,
+il bot parte subito e lo esegue in 1-3 minuti al prezzo di quel momento (solo se il mercato è aperto).
+Gli ordini rimasti in attesa più di un'ora vengono scartati.
+
+Per attivarli (una volta sola):
+1. **Token GitHub** – <https://github.com/settings/personal-access-tokens/new>: nome `trading-demo-ordini`,
+   *Repository access* → *Only select repositories* → `trading-demo`,
+   *Permissions* → *Contents* → **Read and write**. Genera e copia il token.
+2. **Segreti su Streamlit** – <https://share.streamlit.io> → app `trading-demo-bastoncodebro` → ⋮ → *Settings* →
+   *Secrets*, incolla (con il tuo token e una password a scelta) e salva:
+   ```toml
+   GITHUB_TOKEN = "github_pat_..."
+   PASSWORD_ORDINI = "la-tua-password"
+   ```
+Il token resta nei Secrets di Streamlit (cifrati), mai nel codice. Sulla dashboard del PC la password non serve.
+
 ## I portafogli in gara
 
 Ognuno parte con 10.000 $ finti e una strategia diversa. Tutti possono scommettere **al rialzo (long)**
