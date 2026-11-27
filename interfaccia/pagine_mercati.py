@@ -162,7 +162,7 @@ def pagina_backtest() -> None:
         sl = c[1].number_input("Stop loss %", 0.0, 50.0, float(conf["stop_loss_pct"]), 0.5, help="0 = nessuno")
         tp = c[2].number_input("Take profit %", 0.0, 200.0, float(conf["take_profit_pct"]), 0.5, help="0 = nessuno")
         comm = c[3].number_input("Commissione %", 0.0, 2.0, float(conf["commissione_pct"]), 0.01)
-        short = c[4].toggle("Anche ribasso", True)
+        short = c[4].toggle("Short", True, help="Permetti anche vendite allo scoperto (ribasso)")
         st.caption(STRATEGIE[strategia]["descrizione"])
         if STRATEGIE[strategia].get("persona"):
             st.caption("Nota: nel backtest su un solo mercato forza relativa, umore globale e consenso sono "
@@ -172,9 +172,9 @@ def pagina_backtest() -> None:
         cols = st.columns(max(len(base), 1))
         params = {k: col.number_input(k.capitalize(), value=v, step=0.01 if isinstance(v, float) else 1,
                                       key=f"bt_{strategia}_{k}") for col, (k, v) in zip(cols, base.items())}
-        b = st.columns([1, 1, 3])
-        esegui = b[0].button("▶ Prova la strategia", type="primary", width="stretch")
-        confronta = b[1].button("⚖️ Confrontale tutte", width="stretch")
+        b = st.columns([1.4, 1.4, 2.2])
+        esegui = b[0].button("▶ Prova", type="primary", width="stretch")
+        confronta = b[1].button("⚖️ Confronta tutte", width="stretch")
 
     opzioni = dict(capitale=10000.0, commissione_pct=comm, slippage_pct=conf["slippage_pct"], stop_loss_pct=sl,
                    take_profit_pct=tp, intervallo=intervallo, mercato=mercato, short=short)

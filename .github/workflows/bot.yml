@@ -5,7 +5,7 @@ name: Bot trading demo
 on:
   # gli ordini dal sito lo fanno partire subito tramite il workflow "ordine.yml" del ramo "ordini"
   schedule:
-    - cron: "*/15 * * * *"   # ogni 15 minuti (GitHub può ritardare qualche minuto)
+    - cron: "7,22,37,52 * * * *"   # ogni 15 minuti fuori dai minuti di punta (GitHub può ritardare qualche minuto)
   workflow_dispatch:
     inputs:
       azzera:
@@ -59,6 +59,7 @@ jobs:
 
       - name: Salva i portafogli
         run: |
+          rm -f dati/portafoglio_trend.db dati/portafoglio_momentum.db dati/portafoglio_contrarian.db dati/portafoglio_breakout.db dati/portafoglio_ia.db
           mkdir -p /tmp/pubblica/dati
           cp dati/*.db /tmp/pubblica/dati/
           cd /tmp/pubblica

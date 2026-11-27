@@ -125,7 +125,7 @@ def analizza_mercati(sistema: Sistema, dati: dict, voci: dict, con_ia: bool) -> 
     ultimi, previsioni = {}, {}
     for s, df in dati.items():
         chiuse = df.iloc[:-1]  # l'ultima candela è ancora in formazione
-        if len(chiuse) < 200:
+        if len(chiuse) < 160:
             continue
         try:
             f = calcola_fattori(chiuse)
@@ -186,14 +186,21 @@ def turno_agente(cfg, cfg_notizie, pcfg, broker, punteggi: pd.Series, tabella: p
         n = valore_sentiment(sentimenti.get(s))
         righe[s] = {"punteggio": float(sc), "prezzo": prezzi[s], "atr_pct": float(tabella.at[s, "atr_pct"]),
                     "categoria": voci.get(s, "altro"), "aperto": bool(aperti.get(s)), "notizie": n if n else None}
+    adesso = datetime.now(timezone.utc)
     posizioni = {}
     for p in broker.posizioni():
         prezzo = prezzi.get(p["simbolo"], p["ultimo_prezzo"])
-        posizioni[p["simbolo"]] = {**p, "valore": valore_posizione({**p, "ultimo_prezzo": prezzo})}
+        try:
+            eta_ore = (adesso - datetime.fromisoformat(p["aperta_il"])).total_seconds() / 3600.0
+        except Exception:
+            eta_ore = 999.0
+        posizioni[p["simbolo"]] = {**p, "valore": valore_posizione({**p, "ultimo_prezzo": prezzo}), "eta_ore": eta_ore}
     blocchi = {s: (st.get("blocco") or 0) for s, st in broker.stati().items()}
     soglie = (cfg_notizie["soglia_entrata"], cfg_notizie["soglia_uscita"]) if cfg_notizie["attive"] else (9, 9)
+    costo_giro = 2.0 * (comm + slip) / 100.0
 
-    scelte = decidi(rischio, broker.equity(), broker.cash(), posizioni, righe, blocchi, soglie, pcfg.get("short", True))
+    scelte = decidi(rischio, broker.equity(), broker.cash(), posizioni, righe, blocchi, soglie,
+                    pcfg.get("short", True), costo_giro=costo_giro)
 
     for s, motivo in scelte["chiudi"]:
         broker.chiudi(s, prezzi.get(s, posizioni[s]["ultimo_prezzo"]), comm, slip, motivo)

@@ -1,6 +1,6 @@
 {
   "dati_remoti": "https://raw.githubusercontent.com/BastonCodeBro/trading-demo/dati/dati",
-  "intervallo": "15m",
+  "intervallo": "1h",
   "ciclo_secondi": 180,
   "commissione_pct": 0.1,
   "slippage_pct": 0.05,

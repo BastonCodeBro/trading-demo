@@ -25,49 +25,49 @@ PERSONE = {
         "descrizione": "Entra solo quando il trend è d'accordo su tre orizzonti (ore, giorni, settimana), meglio se "
                        "con volumi in aumento e dopo una rottura dei massimi. Non va contro l'umore del mercato, lascia "
                        "correre i guadagni con uno stop che segue il prezzo.",
-        "rischio": dict(soglia_entrata=0.40, soglia_uscita=0.0, max_posizioni=14, max_per_categoria=4,
-                        rischio_pct=0.3, max_peso_pct=10, stop_atr=12.0, tp_r=4.0, trailing=True, rotazione=False),
+        "rischio": dict(soglia_entrata=0.45, soglia_uscita=-0.20, max_posizioni=12, max_per_categoria=4,
+                        rischio_pct=0.4, max_peso_pct=10, stop_atr=5.0, tp_r=3.5, trailing=True, rotazione=False),
     },
     "giulia": {
         "nome": "Giulia", "emoji": "⚡", "titolo": "La velocista",
         "descrizione": "Cerca i mercati più forti del mondo rispetto agli altri e scommette contro i più deboli. "
                        "Guarda accelerazione e notizie, evita chi è già salito troppo e sostituisce subito una "
                        "posizione stanca con una più forte.",
-        "rischio": dict(soglia_entrata=0.55, soglia_uscita=0.10, max_posizioni=12, max_per_categoria=4,
-                        rischio_pct=0.3, max_peso_pct=10, stop_atr=10.0, tp_r=3.0, trailing=True, rotazione=True),
+        "rischio": dict(soglia_entrata=0.55, soglia_uscita=-0.15, max_posizioni=10, max_per_categoria=4,
+                        rischio_pct=0.4, max_peso_pct=10, stop_atr=4.5, tp_r=3.0, trailing=True, rotazione=True),
     },
     "marco": {
         "nome": "Marco", "emoji": "🔄", "titolo": "Il bastian contrario",
         "descrizione": "Compra i ribassi esagerati, ma solo nei mercati che nel lungo periodo salgono (e vende i "
                        "rimbalzi esagerati in quelli che scendono). Sta lontano dai mercati troppo nervosi e incassa "
                        "in fretta quando il prezzo torna alla normalità.",
-        "rischio": dict(soglia_entrata=0.45, soglia_uscita=0.05, max_posizioni=12, max_per_categoria=4,
-                        rischio_pct=0.3, max_peso_pct=10, stop_atr=6.0, tp_r=1.5, trailing=False, rotazione=False),
+        "rischio": dict(soglia_entrata=0.50, soglia_uscita=-0.05, max_posizioni=10, max_per_categoria=4,
+                        rischio_pct=0.4, max_peso_pct=10, stop_atr=4.0, tp_r=2.0, trailing=False, rotazione=False),
     },
     "sofia": {
         "nome": "Sofia", "emoji": "🌍", "titolo": "La stratega",
         "descrizione": "Guarda il quadro generale: l'umore dei mercati mondiali, le notizie e i social, e soprattutto "
                        "cosa fanno gli altri quattro agenti, dando più peso a chi sta guadagnando. Entra quando tutto "
                        "punta nella stessa direzione.",
-        "rischio": dict(soglia_entrata=0.30, soglia_uscita=0.0, max_posizioni=12, max_per_categoria=4,
-                        rischio_pct=0.3, max_peso_pct=10, stop_atr=12.0, tp_r=3.0, trailing=True, rotazione=True),
+        "rischio": dict(soglia_entrata=0.35, soglia_uscita=-0.20, max_posizioni=10, max_per_categoria=4,
+                        rischio_pct=0.4, max_peso_pct=10, stop_atr=5.0, tp_r=3.0, trailing=True, rotazione=True),
     },
     "alessandro": {
         "nome": "Alessandro", "emoji": "🤖", "titolo": "L'ingegnere IA",
-        "descrizione": "Un modello di intelligenza artificiale per ogni mercato: impara dalle ultime 500 candele come "
+        "descrizione": "Un modello di intelligenza artificiale per ogni mercato: impara dalle ultime 400 candele come "
                        "tutti i fattori (trend su tre orizzonti, momentum, volumi, volatilità…) hanno anticipato i "
-                       "movimenti, e scommette solo se il guadagno previsto supera le commissioni. Poi controlla "
-                       "notizie e umore del mercato.",
-        "rischio": dict(soglia_entrata=0.40, soglia_uscita=0.0, max_posizioni=14, max_per_categoria=4,
-                        rischio_pct=0.3, max_peso_pct=10, stop_atr=8.0, tp_r=2.5, trailing=True, rotazione=False),
+                       "movimenti, e scommette solo se il guadagno previsto supera ampiamente le commissioni. Poi "
+                       "controlla notizie e umore del mercato.",
+        "rischio": dict(soglia_entrata=0.40, soglia_uscita=-0.20, max_posizioni=12, max_per_categoria=4,
+                        rischio_pct=0.4, max_peso_pct=10, stop_atr=4.5, tp_r=3.0, trailing=True, rotazione=False),
     },
 }
 
 
 # --------------------------------------------------------------------------- previsione dell'IA
 
-def previsione_ia(f: pd.DataFrame, close: pd.Series, finestra: int = 500, orizzonte: int = 12,
-                  riaddestra: int = 20) -> pd.Series:
+def previsione_ia(f: pd.DataFrame, close: pd.Series, finestra: int = 400, orizzonte: int = 24,
+                  riaddestra: int = 24) -> pd.Series:
     """Regressione ridge "walk-forward": a ogni candela usa solo il passato per prevedere il rendimento futuro."""
     X = f[NOMI_FATTORI + ["atr_pct"]].to_numpy(dtype=float)
     futuro = np.log(close.shift(-orizzonte) / close).to_numpy()
@@ -76,21 +76,23 @@ def previsione_ia(f: pd.DataFrame, close: pd.Series, finestra: int = 500, orizzo
     w = mu = sd = None
     for i in range(n):
         ultimo = i - orizzonte
-        if ultimo < 150:
+        if ultimo < 120:
             continue
         if w is None or i % riaddestra == 0 or i == n - 1:
             a = max(0, ultimo - finestra + 1)
             Xt, yt = X[a:ultimo + 1], futuro[a:ultimo + 1]
             ok = ~np.isnan(Xt).any(axis=1) & ~np.isnan(yt)
-            if ok.sum() < 100:
+            if ok.sum() < 80:
                 continue
             mu, sd = Xt[ok].mean(axis=0), Xt[ok].std(axis=0) + 1e-9
-            Z = np.c_[np.ones(ok.sum()), (Xt[ok] - mu) / sd]
-            R = 10.0 * np.eye(Z.shape[1])
+            Xn = np.clip((Xt[ok] - mu) / sd, -3.0, 3.0)
+            Z = np.c_[np.ones(ok.sum()), Xn]
+            R = 25.0 * np.eye(Z.shape[1])
             R[0, 0] = 0
             w = np.linalg.solve(Z.T @ Z + R, Z.T @ yt[ok])
         if not np.isnan(X[i]).any():
-            prev[i] = w[0] + ((X[i] - mu) / sd) @ w[1:]
+            xi = np.clip((X[i] - mu) / sd, -3.0, 3.0)
+            prev[i] = w[0] + xi @ w[1:]
     return pd.Series(prev, index=f.index)
 
 
@@ -112,12 +114,14 @@ def punteggio(persona: str, f: pd.DataFrame) -> pd.Series:
         s = np.where(np.abs(tl) < 0.15, s * 0.5, s)
         s = s * (1 + 0.25 * np.clip(vol, 0, 1))                      # volumi in aumento = conferma
         s = s + 0.15 * sen
-        s = np.where(s * reg < 0, s * 0.7, s)                         # contro l'umore del mercato: meno convinto
+        s = np.where((s * reg < 0) & (np.abs(reg) > 0.25), s * 0.55,
+                     np.where(s * reg < 0, s * 0.75, s))              # contro l'umore del mercato: meno convinto
         s = np.where(turb > 0.6, s * 0.7, s)
     elif persona == "giulia":
         s = 0.40 * rs + 0.30 * mom + 0.15 * acc + 0.15 * tm + 0.15 * sen
         esagerato = ((s > 0) & (iv < -0.7)) | ((s < 0) & (iv > 0.7))  # già salito/sceso troppo
         s = np.where(esagerato, s * 0.6, s)
+        s = np.where((s * reg < 0) & (np.abs(reg) > 0.30), s * 0.75, s)
     elif persona == "marco":
         lungo_su, lungo_giu = tl > 0.20, tl < -0.20
         base = 0.65 * iv + 0.20 * tl + 0.15 * np.where(lungo_su, np.clip(acc, 0, 1), np.clip(acc, -1, 0))
@@ -130,10 +134,10 @@ def punteggio(persona: str, f: pd.DataFrame) -> pd.Series:
         s = np.where(concordi, s * 1.25, s * 0.6)
         s = np.where(turb > 0.7, s * 0.7, s)
     elif persona == "alessandro":
-        # guadagno previsto oltre i costi, misurato in "movimenti tipici" delle prossime 12 candele
+        # guadagno previsto ben oltre i costi, misurato in "movimenti tipici" delle prossime 24 candele
         prev = g["previsione"]
-        tipico = np.maximum(g["atr_pct"] * np.sqrt(12), 1e-4)
-        s = np.sign(prev) * np.tanh(np.maximum(np.abs(prev) - COSTO_GIRO, 0) / tipico)
+        tipico = np.maximum(g["atr_pct"] * np.sqrt(24), 1e-4)
+        s = np.sign(prev) * np.tanh(np.maximum(np.abs(prev) - 2.0 * COSTO_GIRO, 0) / tipico)
         s = s + 0.15 * sen
         s = np.where(s * reg < 0, s * 0.8, s)
     else:
@@ -205,15 +209,16 @@ def consenso(posizioni: dict[str, dict[str, int]], punteggi: dict[str, dict[str,
 # --------------------------------------------------------------------------- gestore del rischio
 
 def distanza_stop(rischio: dict, atr_pct: float) -> float:
-    """Distanza dello stop dal prezzo (frazione): tanti "ATR" quanti dice l'agente, tra 0,4% e 15%."""
-    return float(np.clip(rischio["stop_atr"] * (atr_pct or 0.01), 0.004, 0.15))
+    """Distanza dello stop dal prezzo (frazione): tanti "ATR" quanti dice l'agente, tra 1,2% e 15%."""
+    return float(np.clip(rischio["stop_atr"] * (atr_pct or 0.01), 0.012, 0.15))
 
 
 def decidi(rischio: dict, equity: float, cash: float, posizioni: dict[str, dict], righe: dict[str, dict],
-           blocchi: dict[str, int], soglie_notizie: tuple[float, float] = (0.15, 0.45), short: bool = True) -> dict:
+           blocchi: dict[str, int], soglie_notizie: tuple[float, float] = (0.15, 0.45), short: bool = True,
+           costo_giro: float = COSTO_GIRO) -> dict:
     """Il cervello comune degli agenti: dato il punteggio di ogni mercato decide cosa chiudere, cosa aprire e quanto.
 
-    posizioni: simbolo -> posizione aperta (direzione, prezzo_ingresso, stop_loss, take_profit, valore, mercato)
+    posizioni: simbolo -> posizione aperta (direzione, prezzo_ingresso, stop_loss, take_profit, valore, mercato[, eta_ore])
     righe:     simbolo -> {punteggio, prezzo, atr_pct, categoria, aperto, notizie (punteggio o None)}
     blocchi:   simbolo -> verso in cui non rientrare finché il punteggio non si "raffredda"
     Restituisce {"chiudi": [(simbolo, motivo)], "stop": {simbolo: nuovo_stop},
@@ -251,14 +256,15 @@ def decidi(rischio: dict, equity: float, cash: float, posizioni: dict[str, dict]
             continue
         tenute[s] = pos
         if rischio["trailing"] and pos.get("stop_loss"):
-            nuovo = prezzo * (1 - d * distanza_stop(rischio, r["atr_pct"]))
-            if d * (nuovo - pos["stop_loss"]) > 0 and d * (nuovo - pos["prezzo_ingresso"]) > 0:
-                nuovi_stop[s] = nuovo  # lo stop si sposta solo a favore e solo quando protegge un guadagno
+            nuovo = prezzo * (1 - d * 0.85 * distanza_stop(rischio, r["atr_pct"]))
+            soglia_utile = pos["prezzo_ingresso"] * (1 + d * costo_giro)
+            if d * (nuovo - pos["stop_loss"]) > 0 and d * (nuovo - soglia_utile) > 0:
+                nuovi_stop[s] = nuovo  # lo stop si sposta solo a favore e solo oltre i costi di giro
 
     # 2. sblocca i mercati il cui punteggio si è raffreddato dopo un'uscita
     for s, b in list(blocchi.items()):
         r = righe.get(s)
-        if b and r and r["punteggio"] * b < entrata / 2:
+        if b and r and r["punteggio"] * b < max(entrata / 2, 0.1):
             blocchi[s] = 0
 
     # 3. candidati: i punteggi più forti di tutto il mondo, dal migliore in giù
@@ -274,6 +280,10 @@ def decidi(rischio: dict, equity: float, cash: float, posizioni: dict[str, dict]
         n = r.get("notizie")
         if n is not None and n * verso < -s_entra:
             note[s] = f"📰 notizie {'negative' if n < 0 else 'positive'} ({n:+.2f}): entrata bloccata"
+            continue
+        dist_grezza = rischio["stop_atr"] * (r["atr_pct"] or 0.0)
+        if costo_giro > 0 and dist_grezza < 5.0 * costo_giro:
+            note[s] = "mercato troppo piatto rispetto alle commissioni"
             continue
         candidati.append((abs(sc), s, verso))
     candidati.sort(reverse=True)
@@ -296,8 +306,9 @@ def decidi(rischio: dict, equity: float, cash: float, posizioni: dict[str, dict]
             continue
         if len(tenute) >= rischio["max_posizioni"]:
             debole = min(tenute, key=forza_tenuta) if tenute else None
-            if (rischio["rotazione"] and rotazioni < 2 and debole and righe.get(debole, {}).get("aperto")
-                    and forza > forza_tenuta(debole) + 0.3):
+            eta_ok = (tenute[debole].get("eta_ore", 999) >= 12) if debole else False
+            if (rischio["rotazione"] and rotazioni < 1 and debole and righe.get(debole, {}).get("aperto")
+                    and eta_ok and forza_tenuta(debole) < 0.15 and forza > forza_tenuta(debole) + 0.45):
                 chiudi.append((debole, f"sostituita da {s}, più promettente"))
                 blocchi[debole] = tenute[debole]["direzione"]
                 cash += max(tenute[debole].get("valore", 0), 0)

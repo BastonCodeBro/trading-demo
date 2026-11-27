@@ -60,10 +60,10 @@ e **al ribasso (short)**.
 | 🎮 **Tu** | Manuale | Il tuo portafoglio manuale per sfidare i 5 agenti, dalla pagina Portafogli |
 
 **Cosa hanno in comune i 5 agenti:**
-- Ogni giro confrontano tutti i 231 mercati tra loro e scelgono i migliori (aprendo più posizioni insieme).
-- Investono di più nei mercati calmi e di meno in quelli volatili (dimensionamento basato sulla volatilità).
+- Il bot controlla i mercati ogni 15 minuti e prende decisioni su **candele da 1 ora** confrontando tutti i 231 mercati tra loro (aprendo più posizioni insieme).
+- Investono di più nei mercati calmi e di meno in quelli volatili, ma evitano i mercati troppo piatti rispetto alle commissioni (per non farsi erodere dai costi).
 - Tengono al massimo 4 posizioni per categoria.
-- Usano **stop mobili** che seguono il prezzo per proteggere i guadagni.
+- Usano **stop mobili** che seguono il prezzo (al netto delle commissioni) per proteggere i guadagni.
 - Le notizie molto contrarie bloccano un acquisto o fanno uscire prima.
 
 Strategie, nomi, capitale e short sì/no si cambiano in **⚙️ Impostazioni** (dove restano disponibili anche
@@ -72,23 +72,23 @@ le strategie classiche come medie mobili, RSI, MACD, Bollinger e Donchian).
 ### Come funziona Alessandro (l'agente IA)
 Gira **interamente sul tuo PC o su GitHub Actions**, gratis, senza servizi esterni né chiavi API. Per ogni mercato
 studia i fattori multi-orizzonte (trend su ore/giorni/settimana, momentum, accelerazione, ipervenduto, breakout,
-volumi, turbolenza e ATR), impara dalle ultime 500 candele quanto si è mosso il prezzo dopo situazioni simili,
-scommette solo se il guadagno previsto supera le commissioni e poi controlla notizie e umore generale del mercato.
+volumi, turbolenza e ATR), impara dalle ultime 400 candele orarie quanto si è mosso il prezzo nelle 24 ore successive,
+scommette solo se il guadagno previsto supera ampiamente le commissioni e poi controlla notizie e umore generale del mercato.
 
 ## Le pagine
 
 | Pagina | Cosa c'è |
 |---|---|
 | 🏆 **Classifica** | podio, rendimento dei 5 agenti e tuo, grafico comparativo nel tempo e spiegazione della gara |
-| 💼 **Portafogli** | posizioni long/short, cosa "vede" ogni agente (con punteggi, notizie e note), operazioni; per il tuo portafoglio gli ordini manuali |
-| 📜 **Storico** | riepilogo globale, grafico dei guadagni chiusi e registro completo di tutte le operazioni con le motivazioni di ogni scelta |
+| 💼 **Portafogli** | posizioni long/short, commissioni pagate, cosa "vede" ogni agente (con punteggi, notizie e note), operazioni; per il tuo portafoglio gli ordini manuali |
+| 📜 **Storico** | riepilogo globale (con commissioni per portafoglio), grafico dei guadagni chiusi e registro completo di tutte le operazioni con le motivazioni di ogni scelta |
 | 📰 **Notizie** | indice paura/avidità crypto, umore medio delle notizie, titoli letti dal bot e analisi immediata su qualsiasi mercato |
 | 🧪 **Backtest** | prova qualsiasi agente o strategia classica sullo storico di qualsiasi mercato, con grafico e confronto |
 | ⚙️ **Impostazioni** | regole, portafogli, parametri delle strategie, categorie di mercati attive, simboli extra, azzeramento |
 
 ## Regole della simulazione
 - Commissione 0,1% + slippage 0,05% a ogni operazione.
-- I 5 agenti dimensionano ogni posizione sulla volatilità (ATR) con stop mobili dinamici, limite di 4 posizioni per categoria e filtro su notizie/social.
+- I 5 agenti decidono su candele da 1 ora, dimensionano ogni posizione sulla volatilità (ATR) con filtro anti-commissioni sui mercati piatti, stop mobili dinamici, limite di 4 posizioni per categoria e filtro su notizie/social.
 - Per gli ordini manuali (e le eventuali strategie classiche opzionali) si usano i valori predefiniti in Impostazioni: stop loss 3%, take profit 6%, allocazione 3%.
 - Short senza leva: si blocca come garanzia l'importo investito; non si può perdere più di quello.
 - Quando una borsa è chiusa il bot non opera su quel mercato.

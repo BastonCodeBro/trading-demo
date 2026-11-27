@@ -2,15 +2,16 @@
 
 +1 = spinge fortemente al rialzo, -1 = spinge fortemente al ribasso, 0 = neutro.
 Ogni fattore è normalizzato per la volatilità del mercato, così Bitcoin, l'euro e il grano sono confrontabili.
+Si adatta automaticamente al timeframe delle candele (15m, 1h, 4h/1d).
 
-Fattori (calcolati sulle candele da 15 minuti, più orizzonti ricostruiti da queste):
-  trend_breve    prezzo rispetto alla media esponenziale a 50 candele (~12 ore)
-  trend_medio    prezzo rispetto alla media a 50 ore (orizzonte di qualche giorno)
-  trend_lungo    prezzo rispetto alla media a 30 candele da 4 ore (~5 giorni)
-  momentum       quanto è salito o sceso nell'ultimo giorno
+Fattori (es. su candele da 1 ora):
+  trend_breve    prezzo rispetto alla media esponenziale a 24 ore (~1 giorno)
+  trend_medio    prezzo rispetto alla media a 25 candele da 4 ore (~4 giorni)
+  trend_lungo    prezzo rispetto alla media a 20 giorni (~1 mese)
+  momentum       quanto è salito o sceso negli ultimi 2 giorni (48 ore)
   accelerazione  il MACD sta aumentando o diminuendo?
   ipervenduto    quanto il prezzo è lontano "verso il basso" dalla sua media (positivo = occasione di rimbalzo)
-  breakout       posizione nel canale massimo/minimo dell'ultimo giorno (+1 = sui massimi)
+  breakout       posizione nel canale massimo/minimo delle ultime 48 candele (+1 = sui massimi)
   volume         volume attuale rispetto al solito (conferma dei movimenti)
   turbolenza     volatilità di adesso rispetto al solito (alta = mercato nervoso)
   atr_pct        ampiezza media delle candele in % (serve per stop e dimensione delle posizioni)
@@ -46,31 +47,70 @@ def calcola_fattori(df: pd.DataFrame) -> pd.DataFrame:
         return _calcola(df)
 
 
+def _passo_minuti(idx: pd.Index) -> float:
+    if len(idx) < 3 or not isinstance(idx, pd.DatetimeIndex):
+        return 60.0
+    diffs = pd.Series(idx).diff().dropna().dt.total_seconds() / 60.0
+    pos = diffs[diffs > 0]
+    return float(pos.median()) if not pos.empty else 60.0
+
+
 def _calcola(df: pd.DataFrame) -> pd.DataFrame:
     c, h, l, v = df["close"], df["high"], df["low"], df["volume"]
+    dt_min = _passo_minuti(df.index)
     lr = np.log(c).diff()
-    vol = lr.rolling(96, min_periods=30).std().replace(0, np.nan)  # volatilità di una candela (~1 giorno)
     f = pd.DataFrame(index=df.index)
+
+    if dt_min <= 20:
+        n_vol, min_vol = 96, 30
+        n_tb = 50
+        ema_tm = _su_orizzonte(c, "1h", 50)
+        b_tm = 200
+        ema_tl = _su_orizzonte(c, "4h", 30)
+        b_tl = 480
+        n_mom, n_bb, shift_acc, n_vavg, n_vlunga = 96, 20, 3, 4, 480
+        n_vora, min_vora, min_vlunga = 16, 8, 100
+    elif dt_min <= 120:
+        n_vol, min_vol = 48, 20
+        n_tb = 24
+        ema_tm = _su_orizzonte(c, "4h", 25)
+        b_tm = 100
+        ema_tl = _su_orizzonte(c, "1D", 20)
+        b_tl = 240
+        n_mom, n_bb, shift_acc, n_vavg, n_vlunga = 48, 24, 2, 3, 240
+        n_vora, min_vora, min_vlunga = 12, 6, 60
+    else:
+        n_vol, min_vol = 30, 12
+        n_tb = 10
+        ema_tm = _ema(c, 30)
+        b_tm = 30
+        ema_tl = _ema(c, 60)
+        b_tl = 60
+        n_mom, n_bb, shift_acc, n_vavg, n_vlunga = 20, 20, 2, 2, 60
+        n_vora, min_vora, min_vlunga = 10, 5, 20
+
+    vol = lr.rolling(n_vol, min_periods=min_vol).std().replace(0, np.nan)
 
     def norm(x, barre):  # rende confrontabili mercati diversi: quante "deviazioni tipiche" vale il movimento
         return np.tanh(x / (vol * np.sqrt(barre)))
 
-    f["trend_breve"] = norm(np.log(c / _ema(c, 50)), 50)
-    f["trend_medio"] = norm(np.log(c / _su_orizzonte(c, "1h", 50)), 200)
-    f["trend_lungo"] = norm(np.log(c / _su_orizzonte(c, "4h", 30)), 480)
-    f["momentum"] = norm(np.log(c / c.shift(96)), 96)
+    f["trend_breve"] = norm(np.log(c / _ema(c, n_tb)), n_tb)
+    f["trend_medio"] = norm(np.log(c / ema_tm), b_tm)
+    f["trend_lungo"] = norm(np.log(c / ema_tl), b_tl)
+    f["momentum"] = norm(np.log(c / c.shift(n_mom)), n_mom)
     macd = _ema(c, 12) - _ema(c, 26)
     isto = macd - _ema(macd, 9)
-    f["accelerazione"] = np.tanh((isto - isto.shift(3)) / (c * vol * 0.5))
-    media, dev = c.rolling(20).mean(), c.rolling(20).std()
+    f["accelerazione"] = np.tanh((isto - isto.shift(shift_acc)) / (c * vol * 0.5))
+    media, dev = c.rolling(n_bb).mean(), c.rolling(n_bb).std()
     z = (c - media) / dev.replace(0, np.nan)
     f["ipervenduto"] = -np.tanh(z / 2) * 0.6 + (50 - _rsi(c)) / 50 * 0.4
-    massimo, minimo = h.rolling(96, min_periods=30).max().shift(1), l.rolling(96, min_periods=30).min().shift(1)
+    massimo = h.rolling(n_mom, min_periods=min_vol).max().shift(1)
+    minimo = l.rolling(n_mom, min_periods=min_vol).min().shift(1)
     f["breakout"] = (2 * (c - minimo) / (massimo - minimo).replace(0, np.nan) - 1).clip(-1.5, 1.5) / 1.5
-    vm = v.rolling(96, min_periods=30).median()
-    f["volume"] = np.tanh(np.log((v.rolling(4).mean() + 1) / (vm + 1))) if v.sum() > 0 else 0.0
-    vol_ora = lr.rolling(16, min_periods=8).std()
-    vol_lunga = lr.rolling(480, min_periods=100).std()
+    vm = v.rolling(n_mom, min_periods=min_vol).median()
+    f["volume"] = np.tanh(np.log((v.rolling(n_vavg).mean() + 1) / (vm + 1))) if v.sum() > 0 else 0.0
+    vol_ora = lr.rolling(n_vora, min_periods=min_vora).std()
+    vol_lunga = lr.rolling(n_vlunga, min_periods=min_vlunga).std()
     f["turbolenza"] = np.tanh(np.log(vol_ora / vol_lunga.replace(0, np.nan)))
     tr = pd.concat([h - l, (h - c.shift()).abs(), (l - c.shift()).abs()], axis=1).max(axis=1)
     f["atr_pct"] = tr.rolling(14).mean() / c

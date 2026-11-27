@@ -26,6 +26,7 @@ MEDAGLIE = ["🥇", "🥈", "🥉", "4°", "5°", "6°", "7°", "8°"]
 def riepilogo(p: dict) -> dict:
     b = broker_di(p)
     conto, pos, ch = b.conto(), b.posizioni(), b.chiusure()
+    ops = b.operazioni(100000)
     cap = conto["capitale_iniziale"]
     valore = conto["cash"] + sum(valore_posizione(x) for x in pos)
     vinte = sum(1 for o in ch if o["pnl"] > 0)
@@ -34,6 +35,7 @@ def riepilogo(p: dict) -> dict:
         "p": p, "broker": b, "conto": conto, "posizioni": pos, "chiusure": ch, "capitale": cap, "valore": valore,
         "rendimento": (valore / cap - 1) * 100, "pnl_chiuso": sum(o["pnl"] for o in ch),
         "pnl_aperto": sum(valore_posizione(x) - x["margine"] for x in pos),
+        "commissioni": sum(o["commissione"] or 0.0 for o in ops), "n_operazioni": len(ops),
         "long": sum(1 for x in pos if x["direzione"] == 1), "short": sum(1 for x in pos if x["direzione"] == -1),
         "vinte": vinte, "win_rate": vinte / len(ch) * 100 if ch else None, "storico": storico,
     }
@@ -94,10 +96,10 @@ def classifica() -> None:
             f"**I protagonisti**\n{righe_agenti}\n"
             "- **🎮 Tu (Manuale):** il tuo portafoglio manuale, per sfidare i 5 agenti.\n\n"
             "**Cosa hanno in comune i 5 agenti**\n"
-            "- Ogni **15 minuti** confrontano tra loro tutti i ~231 mercati mondiali e possono aprire **più posizioni "
-            "insieme**, scegliendo le migliori al **rialzo** (long) o al **ribasso** (short).\n"
-            "- Investono **di più nei mercati calmi** e **di meno in quelli volatili**, tenendo al massimo "
-            "**4 posizioni per categoria**.\n"
+            "- Ogni **15 minuti** il bot controlla i prezzi e decide su candele da **1 ora** confrontando tutti i ~231 "
+            "mercati mondiali; può aprire **più posizioni insieme** al **rialzo** (long) o al **ribasso** (short).\n"
+            "- Investono **di più nei mercati calmi** e **di meno in quelli volatili**, evitando i mercati troppo "
+            "piatti rispetto alle commissioni e tenendo al massimo **4 posizioni per categoria**.\n"
             "- Usano **stop mobili** che seguono il prezzo per proteggere i guadagni.\n"
             "- Controllano **notizie e social**: se sono molto contrari bloccano un acquisto o fanno uscire prima.\n"
             "- Commissioni (0,1%) e slippage (0,05%) sono simulati, come in una vera banca. I soldi sono finti."
@@ -121,13 +123,15 @@ def pagina_portafogli() -> None:
 def dettaglio(p: dict) -> None:
     r = riepilogo(p)
     c = st.columns(4)
-    c[0].metric("💰 Valore del portafoglio", dollari(r["valore"]), f"{r['rendimento']:+.2f}%", border=True)
-    c[1].metric("💵 Soldi liberi", dollari(r["conto"]["cash"]), border=True,
+    c[0].metric("💰 Valore", dollari(r["valore"]), f"{r['rendimento']:+.2f}%", border=True)
+    c[1].metric("💵 Liberi", dollari(r["conto"]["cash"]), border=True,
                 help="La parte non investita, disponibile per nuove operazioni.")
-    c[2].metric("✅ Guadagno chiuso", dollari(r["pnl_chiuso"]), border=True,
+    c[2].metric("✅ Chiuso", dollari(r["pnl_chiuso"]), border=True,
                 help="Somma di guadagni e perdite delle operazioni già chiuse.")
-    c[3].metric("⏳ Guadagno in corso", dollari(r["pnl_aperto"]), border=True,
+    c[3].metric("⏳ In corso", dollari(r["pnl_aperto"]), border=True,
                 help="Quanto guadagnerebbe (o perderebbe) chiudendo adesso tutte le posizioni aperte.")
+    st.caption(f"💸 Commissioni simulate pagate: **{dollari(r['commissioni'])}** · "
+               f"Operazioni registrate: **{r['n_operazioni']}**")
 
     manuale = p["strategia"] not in STRATEGIE
     schede = (["🎮 Fai un ordine"] if manuale else []) + [
@@ -410,6 +414,7 @@ def pagina_storico() -> None:
             "Rialzi aperti": sum(o["azione"] == "APRI LONG" for o in ops),
             "Ribassi aperti": sum(o["azione"] == "APRI SHORT" for o in ops),
             "Chiuse": len(ch), "Vinte %": len(vinte) / len(ch) * 100 if ch else None,
+            "Commissioni $": sum(o["commissione"] or 0.0 for o in ops),
             "Guadagno chiuso $": sum(o["pnl"] for o in ch),
             "Migliore $": max((o["pnl"] for o in ch), default=None),
             "Peggiore $": min((o["pnl"] for o in ch), default=None),
@@ -419,6 +424,7 @@ def pagina_storico() -> None:
         sezione("📊 Riepilogo per portafoglio")
         st.dataframe(pd.DataFrame(riepiloghi), hide_index=True, width="stretch", column_config={
             "Vinte %": st.column_config.NumberColumn(format="%.0f%%"),
+            "Commissioni $": st.column_config.NumberColumn(format="%.2f $"),
             "Guadagno chiuso $": st.column_config.NumberColumn(format="%+.2f $"),
             "Migliore $": st.column_config.NumberColumn(format="%+.2f $"),
             "Peggiore $": st.column_config.NumberColumn(format="%+.2f $")})
