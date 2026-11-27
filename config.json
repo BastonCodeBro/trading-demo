@@ -1,0 +1,40 @@
+{
+  "dati_remoti": "https://raw.githubusercontent.com/BastonCodeBro/trading-demo/dati/dati",
+  "intervallo": "15m",
+  "ciclo_secondi": 180,
+  "commissione_pct": 0.1,
+  "slippage_pct": 0.05,
+  "allocazione_pct": 3,
+  "stop_loss_pct": 3,
+  "take_profit_pct": 6,
+  "portafogli": [
+    {"id": "trend", "nome": "🚀 Trend", "strategia": "sma_cross", "short": true, "capitale": 10000, "attivo": true},
+    {"id": "momentum", "nome": "⚡ Momentum", "strategia": "macd", "short": true, "capitale": 10000, "attivo": true},
+    {"id": "contrarian", "nome": "🔄 Contrarian", "strategia": "rsi", "short": true, "capitale": 10000, "attivo": true},
+    {"id": "breakout", "nome": "💥 Breakout", "strategia": "breakout", "short": true, "capitale": 10000, "attivo": true},
+    {"id": "ia", "nome": "🤖 Agente IA", "strategia": "agente_ia", "short": true, "capitale": 10000, "attivo": true},
+    {"id": "manuale", "nome": "🎮 Il tuo portafoglio", "strategia": "manuale", "short": true, "capitale": 10000, "attivo": true}
+  ],
+  "parametri_strategie": {
+    "sma_cross": {"veloce": 20, "lenta": 50},
+    "rsi": {"periodo": 14, "ipervenduto": 30, "ipercomprato": 70},
+    "bollinger": {"periodo": 20, "deviazioni": 2.0},
+    "macd": {"veloce": 12, "lenta": 26, "segnale": 9},
+    "breakout": {"periodo": 20},
+    "agente_ia": {"finestra": 500, "orizzonte": 12, "margine": 2.0, "riaddestra": 20}
+  },
+  "categorie_attive": {
+    "crypto": true,
+    "indici": true,
+    "azioni_usa": true,
+    "azioni_europa": true,
+    "azioni_asia": true,
+    "azioni_altre": true,
+    "etf": true,
+    "forex": true,
+    "materie_prime": true,
+    "simulato": false
+  },
+  "simboli_extra": [],
+  "simboli_esclusi": []
+}
