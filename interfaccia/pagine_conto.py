@@ -192,7 +192,7 @@ AZIONI = {"APRI LONG": "🟢 Compra (rialzo)", "APRI SHORT": "🔴 Vende allo sc
           "CHIUDI LONG": "✖ Chiude un rialzo", "CHIUDI SHORT": "✖ Chiude un ribasso"}
 
 
-def tabella_operazioni(ops: list[dict], con_portafoglio: bool = False, altezza: int | None = None) -> None:
+def tabella_operazioni(ops: list[dict], con_portafoglio: bool = False, altezza: int | str = "auto") -> None:
     if not ops:
         st.info("Nessuna operazione ancora.")
         return
@@ -203,7 +203,7 @@ def tabella_operazioni(ops: list[dict], con_portafoglio: bool = False, altezza: 
     t["importo"] = t["quantita"] * t["prezzo"]
     colonne = (["portafoglio"] if con_portafoglio else []) + \
         ["ts", "cosa", "nome", "simbolo", "importo", "prezzo", "pnl", "motivo"]
-    st.dataframe(t[colonne], hide_index=True, width="stretch", height=altezza,
+    st.dataframe(t[colonne], hide_index=True, width="stretch", height=altezza or "auto",
                  column_config={
                      "portafoglio": "Portafoglio",
                      "ts": st.column_config.DatetimeColumn("Quando (UTC)", format="DD/MM/YY HH:mm"),
@@ -445,11 +445,11 @@ def pagina_storico() -> None:
 
     with st.container(border=True):
         sezione("🔎 Tutte le operazioni")
-        f = st.columns([3, 2, 2])
-        scelti = f[0].pills("Portafogli", nomi, selection_mode="multi", default=nomi, key="st_port")
-        tipo = f[1].segmented_control("Tipo", ["Tutte", "Acquisti", "Vendite allo scoperto", "Chiusure"],
+        scelti = st.pills("Portafogli", nomi, selection_mode="multi", default=nomi, key="st_port")
+        f = st.columns([3, 2])
+        tipo = f[0].segmented_control("Tipo", ["Tutte", "Acquisti", "Vendite allo scoperto", "Chiusure"],
                                       default="Tutte", key="st_tipo")
-        cerca = f[2].text_input("Cerca", placeholder="🔎 BTC, Apple, oro…", key="st_cerca")
+        cerca = f[1].text_input("Cerca", placeholder="🔎 BTC, Apple, oro…", key="st_cerca")
         t = tutte[tutte["portafoglio"].isin(scelti or nomi)]
         filtro = {"Acquisti": "APRI LONG", "Vendite allo scoperto": "APRI SHORT"}
         if tipo in filtro:

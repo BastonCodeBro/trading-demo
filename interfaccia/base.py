@@ -206,15 +206,16 @@ CSS = """
 #MainMenu, footer, .stAppDeployButton {visibility: hidden;}
 
 /* intestazione di pagina */
-.td-hero {display:flex; gap:1rem; align-items:center; padding:1.1rem 1.4rem; margin-bottom:1rem;
+.td-hero {display:flex; flex-wrap:wrap; gap:1rem; align-items:center; padding:1.1rem 1.4rem; margin-bottom:1rem;
   border-radius:24px; border:1px solid #263048;
   background: radial-gradient(1200px 200px at 0% 0%, rgba(124,108,255,.22), transparent 60%),
               linear-gradient(135deg, #151b2c 0%, #10172a 100%);}
 .td-hero .td-icona {font-size:2.2rem; width:3.6rem; height:3.6rem; display:flex; align-items:center;
   justify-content:center; border-radius:18px; background:rgba(124,108,255,.18); flex-shrink:0;}
+.td-hero > div:nth-child(2) {flex:1 1 220px; min-width:0;}
 .td-hero h1 {font-size:1.7rem !important; margin:0 !important; padding:0 !important; line-height:1.2;}
 .td-hero p {margin:.25rem 0 0 0; color:#a9b1c6; font-size:.95rem;}
-.td-hero .td-destra {margin-left:auto; text-align:right;}
+.td-hero .td-destra {margin-left:auto; text-align:right; max-width:100%;}
 
 /* pillole di stato */
 .td-chip {display:inline-flex; align-items:center; gap:.45rem; padding:.38rem .85rem; border-radius:999px;
