@@ -89,11 +89,12 @@ def scarica_remoti(url: str, ids: tuple) -> str:
     cartella.mkdir(parents=True, exist_ok=True)
     token, p = segreto("GITHUB_TOKEN"), parti_remoto()
     for nome in ["sistema.db"] + [f"portafoglio_{i}.db" for i in ids]:
+        r = None
         if token and p:  # API di GitHub: dati freschi, senza la cache di qualche minuto di raw.githubusercontent
             r = requests.get(f"https://api.github.com/repos/{p[0]}/{p[1]}/contents/{p[3]}/{nome}?ref={p[2]}",
                              headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github.raw"},
                              timeout=30)
-        else:
+        if r is None or r.status_code not in (200, 404):  # senza token, o token non valido: indirizzo pubblico
             r = requests.get(f"{url}/{nome}", timeout=30)
         if r.status_code == 404:
             continue  # portafoglio non ancora creato dal bot
