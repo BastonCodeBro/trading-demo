@@ -47,44 +47,51 @@ Il token resta nei Secrets di Streamlit (cifrati), mai nel codice. Sulla dashboa
 
 ## I portafogli in gara
 
-Ognuno parte con 10.000 $ finti e una strategia diversa. Tutti possono scommettere **al rialzo (long)**
+Ognuno parte con 10.000 $ finti e una personalità diversa. Tutti possono scommettere **al rialzo (long)**
 e **al ribasso (short)**.
 
-| Portafoglio | Strategia | Idea |
+| Portafoglio | Ruolo | Strategia |
 |---|---|---|
-| 🚀 Trend | Incrocio medie mobili | segue la tendenza |
-| ⚡ Momentum | MACD | cavalca l'accelerazione dei prezzi |
-| 🔄 Contrarian | RSI | va contro gli eccessi (ipercomprato → short, ipervenduto → long) |
-| 💥 Breakout | Canale di Donchian | entra quando il prezzo rompe massimi o minimi |
-| 🤖 Agente IA | Machine learning | impara dai prezzi passati e scommette solo quando il guadagno previsto supera le commissioni |
-| 🎮 Il tuo portafoglio | Manuale | giochi tu contro i bot, dalla pagina Portafogli |
+| 🚀 **Leonardo** | Il cacciatore di trend | Entra solo se il trend va nella stessa direzione su ore, giorni e settimana, meglio con conferma dei volumi e rottura dei massimi |
+| ⚡ **Giulia** | La velocista | Compra i mercati più forti del mondo rispetto agli altri e scommette contro i più deboli; sostituisce le posizioni stanche se trova di meglio |
+| 🔄 **Marco** | Il bastian contrario | Compra i ribassi esagerati ma solo nei mercati che salgono nel lungo periodo, evitando i mercati troppo nervosi |
+| 🌍 **Sofia** | La stratega | Guarda l'umore dei mercati mondiali, le notizie e i social, e cosa fanno gli altri 4 agenti e il tuo portafoglio, dando più peso a chi sta guadagnando |
+| 🤖 **Alessandro** | L'ingegnere IA | Modello di machine learning che impara su ogni mercato da tutti questi fattori e scommette solo se il guadagno previsto supera le commissioni |
+| 🎮 **Tu** | Manuale | Il tuo portafoglio manuale per sfidare i 5 agenti, dalla pagina Portafogli |
 
-Strategie, nomi, capitale e short sì/no si cambiano in **⚙️ Impostazioni**. Esiste anche la strategia
-"Bande di Bollinger", da assegnare a un portafoglio se vuoi.
+**Cosa hanno in comune i 5 agenti:**
+- Ogni giro confrontano tutti i 231 mercati tra loro e scelgono i migliori (aprendo più posizioni insieme).
+- Investono di più nei mercati calmi e di meno in quelli volatili (dimensionamento basato sulla volatilità).
+- Tengono al massimo 4 posizioni per categoria.
+- Usano **stop mobili** che seguono il prezzo per proteggere i guadagni.
+- Le notizie molto contrarie bloccano un acquisto o fanno uscire prima.
 
-### L'agente IA
-Gira **interamente sul tuo PC**, gratis, senza servizi esterni né chiavi API. Per ogni mercato osserva 13
-indicatori (rendimenti recenti, volatilità, distanza dalle medie, RSI, MACD, Bollinger, volumi…), impara da
-le ultime 500 candele quanto si è mosso il prezzo dopo situazioni simili, e si ri-addestra continuamente.
-Non è magia: nei test sullo storico non batte sistematicamente le altre strategie. Il bello della gara è
-scoprire chi va meglio nel tempo.
+Strategie, nomi, capitale e short sì/no si cambiano in **⚙️ Impostazioni** (dove restano disponibili anche
+le strategie classiche come medie mobili, RSI, MACD, Bollinger e Donchian).
+
+### Come funziona Alessandro (l'agente IA)
+Gira **interamente sul tuo PC o su GitHub Actions**, gratis, senza servizi esterni né chiavi API. Per ogni mercato
+studia i fattori multi-orizzonte (trend su ore/giorni/settimana, momentum, accelerazione, ipervenduto, breakout,
+volumi, turbolenza e ATR), impara dalle ultime 500 candele quanto si è mosso il prezzo dopo situazioni simili,
+scommette solo se il guadagno previsto supera le commissioni e poi controlla notizie e umore generale del mercato.
 
 ## Le pagine
 
 | Pagina | Cosa c'è |
 |---|---|
-| 🏆 **Classifica** | podio, grafico del rendimento di tutti i portafogli, tabella di confronto |
-| 📁 **Portafogli** | posizioni long/short, cosa "vede" ogni strategia su ogni mercato, operazioni; per il tuo portafoglio i pulsanti per comprare, vendere allo scoperto e chiudere |
-| 🧪 **Backtest** | prova qualsiasi strategia sullo storico di qualsiasi mercato, con grafico e confronto tra tutte |
-| ⚙️ **Impostazioni** | regole, portafogli, categorie di mercati attive, simboli extra, azzeramento |
+| 🏆 **Classifica** | podio, rendimento dei 5 agenti e tuo, grafico comparativo nel tempo e spiegazione della gara |
+| 💼 **Portafogli** | posizioni long/short, cosa "vede" ogni agente (con punteggi, notizie e note), operazioni; per il tuo portafoglio gli ordini manuali |
+| 📜 **Storico** | riepilogo globale, grafico dei guadagni chiusi e registro completo di tutte le operazioni con le motivazioni di ogni scelta |
+| 📰 **Notizie** | indice paura/avidità crypto, umore medio delle notizie, titoli letti dal bot e analisi immediata su qualsiasi mercato |
+| 🧪 **Backtest** | prova qualsiasi agente o strategia classica sullo storico di qualsiasi mercato, con grafico e confronto |
+| ⚙️ **Impostazioni** | regole, portafogli, parametri delle strategie, categorie di mercati attive, simboli extra, azzeramento |
 
 ## Regole della simulazione
-- Commissione 0,1% + slippage 0,05% a ogni operazione; ogni posizione usa il 3% del portafoglio.
-- Stop loss 3% e take profit 6% (per lo short al contrario: stop se il prezzo sale, take se scende).
+- Commissione 0,1% + slippage 0,05% a ogni operazione.
+- I 5 agenti dimensionano ogni posizione sulla volatilità (ATR) con stop mobili dinamici, limite di 4 posizioni per categoria e filtro su notizie/social.
+- Per gli ordini manuali (e le eventuali strategie classiche opzionali) si usano i valori predefiniti in Impostazioni: stop loss 3%, take profit 6%, allocazione 3%.
 - Short senza leva: si blocca come garanzia l'importo investito; non si può perdere più di quello.
-- Il bot entra solo su segnali "freschi" (nati da al massimo 3 candele), prima i più recenti.
 - Quando una borsa è chiusa il bot non opera su quel mercato.
-- Dopo uno stop loss / take profit si rientra nello stesso verso solo con un nuovo segnale.
 - I rendimenti sono nella valuta locale di ogni mercato: il cambio non viene convertito.
 - I dati Yahoo per le borse possono avere ~15 minuti di ritardo.
 
@@ -102,7 +109,8 @@ avvia_bot.bat      avvia solo il bot in una finestra
 bot.py             bot automatico   (python bot.py --una-volta = un solo ciclo)
 dashboard.py       interfaccia web (Streamlit)
 config.json        impostazioni (modificabili anche dalla dashboard)
-trading/           mercati, dati, strategie, agente IA, broker demo, backtest
+interfaccia/       pagine e stile grafico della dashboard (base, conti, mercati)
+trading/           agenti, fattori, notizie, mercati, dati, strategie, broker demo, backtest
 dati/              un database per portafoglio + registro del bot (si crea da solo)
 ```
 

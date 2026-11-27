@@ -52,6 +52,8 @@ def pagina_notizie() -> None:
             "- Il bot legge i titoli di **Google News** e **Yahoo Finance** delle ultime 48 ore e i messaggi del social "
             "**StockTwits** (dove chi investe segna se è 🐂 rialzista o 🐻 ribassista).\n"
             "- Un programma di analisi del testo dà a ogni titolo un voto da -1 a +1; le notizie recenti pesano di più.\n"
+            "- Il punteggio delle notizie entra direttamente nella valutazione di tutti i 5 agenti (in particolare "
+            "**🌍 Sofia** lo combina con l'umore generale dei mercati).\n"
             f"- Se il grafico dice *compra* ma le notizie sono sotto **{-soglie['soglia_entrata']:+.2f}**, il bot "
             "**rinuncia** (e viceversa per le scommesse al ribasso).\n"
             f"- Se le notizie diventano molto contrarie (oltre **{soglie['soglia_uscita']:.2f}**), il bot **chiude in "
@@ -153,12 +155,18 @@ def pagina_backtest() -> None:
         n = c[3].number_input("Quante", 100, 5000, 1000, step=100)
 
         c = st.columns([2, 1, 1, 1, 1])
-        strategia = c[0].selectbox("Strategia", list(STRATEGIE), format_func=nome_strategia)
+        ordine_strat = [k for k, v in STRATEGIE.items() if v.get("persona")] + [
+            k for k, v in STRATEGIE.items() if not v.get("persona")
+        ]
+        strategia = c[0].selectbox("Strategia", ordine_strat, format_func=nome_strategia)
         sl = c[1].number_input("Stop loss %", 0.0, 50.0, float(conf["stop_loss_pct"]), 0.5, help="0 = nessuno")
         tp = c[2].number_input("Take profit %", 0.0, 200.0, float(conf["take_profit_pct"]), 0.5, help="0 = nessuno")
         comm = c[3].number_input("Commissione %", 0.0, 2.0, float(conf["commissione_pct"]), 0.01)
         short = c[4].toggle("Anche ribasso", True)
         st.caption(STRATEGIE[strategia]["descrizione"])
+        if STRATEGIE[strategia].get("persona"):
+            st.caption("Nota: nel backtest su un solo mercato forza relativa, umore globale e consenso sono "
+                       "approssimati sul mercato scelto e senza notizie storiche.")
 
         base = parametri_completi(strategia, conf.get("parametri_strategie", {}).get(strategia))
         cols = st.columns(max(len(base), 1))
@@ -295,13 +303,23 @@ def pagina_impostazioni() -> None:
         with st.container(border=True):
             sezione("🧠 Parametri delle strategie")
             par = {}
-            cols = st.columns(len(STRATEGIE))
-            for col, (k, info) in zip(cols, STRATEGIE.items()):
-                with col:
-                    st.caption(info["nome"])
-                    attuali = parametri_completi(k, conf.get("parametri_strategie", {}).get(k))
-                    par[k] = {p: st.number_input(p, value=v, step=0.01 if isinstance(v, float) else 1,
-                                                 key=f"cfg_{k}_{p}") for p, v in attuali.items()}
+            gruppi = [
+                ("Agenti in gara", [(k, info) for k, info in STRATEGIE.items() if info.get("persona")]),
+                ("Strategie classiche (opzionali)", [(k, info) for k, info in STRATEGIE.items() if not info.get("persona")]),
+            ]
+            for titolo_gruppo, elementi in gruppi:
+                if not elementi:
+                    continue
+                st.markdown(f"**{titolo_gruppo}**")
+                for inizio in range(0, len(elementi), 3):
+                    blocco = elementi[inizio:inizio + 3]
+                    cols = st.columns(3)
+                    for col, (k, info) in zip(cols, blocco):
+                        with col:
+                            st.caption(info["nome"])
+                            attuali = parametri_completi(k, conf.get("parametri_strategie", {}).get(k))
+                            par[k] = {p: st.number_input(p, value=v, step=0.01 if isinstance(v, float) else 1,
+                                                         key=f"cfg_{k}_{p}") for p, v in attuali.items()}
             nuovo["parametri_strategie"] = par
 
         if st.form_submit_button("💾 Salva impostazioni", type="primary", disabled=sul_web()):

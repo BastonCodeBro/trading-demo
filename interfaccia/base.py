@@ -225,6 +225,7 @@ CSS = """
 .td-red    {color:#fb7185; background:rgba(244,63,94,.12);  border-color:rgba(244,63,94,.3);}
 .td-orange {color:#fbbf24; background:rgba(245,158,11,.12); border-color:rgba(245,158,11,.3);}
 .td-violet {color:#c4b5fd; background:rgba(124,108,255,.14); border-color:rgba(124,108,255,.35);}
+.td-chips {display:flex; flex-wrap:wrap; gap:.35rem; margin-top:.35rem;}
 
 /* schede con bordo: leggera ombra */
 [data-testid="stVerticalBlockBorderWrapper"], .stVerticalBlock[data-border="true"]
@@ -234,6 +235,16 @@ CSS = """
 /* titoletti di sezione */
 .td-sezione {font-size:1.05rem; font-weight:700; margin:.4rem 0 .2rem 0;}
 .td-nota {color:#8b93a7; font-size:.85rem;}
+
+/* telefono / schermi stretti */
+@media (max-width: 640px) {
+  .block-container {padding-top: 1rem; padding-left: .8rem; padding-right: .8rem;}
+  .td-hero {flex-wrap: wrap; padding: .9rem 1rem; gap: .65rem; border-radius: 18px;}
+  .td-hero .td-icona {font-size: 1.6rem; width: 2.8rem; height: 2.8rem; border-radius: 14px;}
+  .td-hero h1 {font-size: 1.35rem !important;}
+  .td-hero .td-destra {margin-left: 0; text-align: left; width: 100%;}
+  .td-chip {font-size: .78rem; padding: .3rem .68rem; white-space: normal;}
+}
 </style>
 """
 

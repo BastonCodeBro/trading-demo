@@ -53,8 +53,8 @@ with st.sidebar:
     st.markdown("### 📈 Trading Demo")
     st.caption("Conti virtuali · **nessun soldo reale** · nessun ordine inviato ai mercati")
     pannello_bot()
-    st.caption(f"Candele da {cfg()['intervallo']} · stop loss {cfg()['stop_loss_pct']}% · "
-               f"take profit {cfg()['take_profit_pct']}%")
+    st.caption(f"Candele da {cfg()['intervallo']} · stop mobili dinamici per gli agenti · "
+               f"ordini manuali: SL {cfg()['stop_loss_pct']}% / TP {cfg()['take_profit_pct']}%")
 
 pagina.run()
 st.markdown('<div class="td-nota" style="text-align:center;margin-top:2rem">Trading Demo · un gioco con soldi '

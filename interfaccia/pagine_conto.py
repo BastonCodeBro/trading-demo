@@ -9,6 +9,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from trading.agenti import PERSONE
 from trading.broker import valore_posizione
 from trading.dati import mercato_aperto, scarica_candele
 from trading.notizie import etichetta
@@ -41,7 +42,8 @@ def riepilogo(p: dict) -> dict:
 # =========================================================================== CLASSIFICA
 
 def pagina_classifica() -> None:
-    intestazione("🏆", "Classifica", "Cinque bot e il tuo portafoglio partono con 10.000 $ finti. Chi guadagna di più?")
+    intestazione("🏆", "Classifica",
+                 "Leonardo, Giulia, Marco, Sofia, Alessandro e il tuo portafoglio partono con 10.000 $ finti. Chi guadagna di più?")
     classifica()
 
 
@@ -60,8 +62,12 @@ def classifica() -> None:
                 st.metric("Valore", dollari(r["valore"], 0), f"{r['rendimento']:+.2f}%", label_visibility="collapsed",
                           chart_data=serie, chart_type="area", border=False)
                 wr = f"{r['win_rate']:.0f}%" if r["win_rate"] is not None else "—"
-                st.markdown(f"{chip(f'{r['long']} rialzo', 'green')} {chip(f'{r['short']} ribasso', 'red')} "
-                            f"{chip(f'vinte {wr}', 'violet')}", unsafe_allow_html=True)
+                st.markdown(
+                    f'<div class="td-chips">{chip(f"{r["long"]} rialzo", "green")}'
+                    f'{chip(f"{r["short"]} ribasso", "red")}'
+                    f'{chip(f"vinte {wr}", "violet")}</div>',
+                    unsafe_allow_html=True,
+                )
 
     with st.container(border=True):
         sezione("📈 La gara nel tempo", "Rendimento di ogni portafoglio dall'inizio, in percentuale.")
@@ -80,14 +86,22 @@ def classifica() -> None:
             st.info("La gara è appena cominciata: il grafico compare dopo un paio di giri del bot.")
 
     with st.expander("ℹ️ Come funziona la gara"):
+        righe_agenti = "\n".join(
+            f"- **{info['emoji']} {info['nome']} ({info['titolo']}):** {info['descrizione']}"
+            for info in PERSONE.values()
+        )
         st.markdown(
-            "- Ogni **15 minuti** il bot guarda i prezzi di oltre 200 mercati di tutto il mondo.\n"
-            "- Ogni portafoglio usa una **strategia diversa** e può scommettere al **rialzo** (long) o al "
-            "**ribasso** (short).\n"
-            "- In un giro un bot può aprire **molte posizioni insieme**: ognuna usa il 3% dei suoi soldi.\n"
-            "- Prima di entrare, ogni bot legge **notizie e social**: se dicono il contrario del grafico, rinuncia.\n"
-            "- Ogni posizione ha uno **stop loss** (-3%) e un **take profit** (+6%) automatici.\n"
-            "- Commissioni e piccole differenze di prezzo sono simulate, come in una vera banca. I soldi sono finti.")
+            f"**I protagonisti**\n{righe_agenti}\n"
+            "- **🎮 Tu (Manuale):** il tuo portafoglio manuale, per sfidare i 5 agenti.\n\n"
+            "**Cosa hanno in comune i 5 agenti**\n"
+            "- Ogni **15 minuti** confrontano tra loro tutti i ~231 mercati mondiali e possono aprire **più posizioni "
+            "insieme**, scegliendo le migliori al **rialzo** (long) o al **ribasso** (short).\n"
+            "- Investono **di più nei mercati calmi** e **di meno in quelli volatili**, tenendo al massimo "
+            "**4 posizioni per categoria**.\n"
+            "- Usano **stop mobili** che seguono il prezzo per proteggere i guadagni.\n"
+            "- Controllano **notizie e social**: se sono molto contrari bloccano un acquisto o fanno uscire prima.\n"
+            "- Commissioni (0,1%) e slippage (0,05%) sono simulati, come in una vera banca. I soldi sono finti."
+        )
 
 
 # =========================================================================== PORTAFOGLI
@@ -210,8 +224,12 @@ def segnali_bot(broker, p: dict) -> None:
     sent = sistema().sentimenti()
     t["notizie"] = t["simbolo"].map(lambda s: sent.get(s, {}).get("punteggio"))
     conteggio = t["segnale"].value_counts()
-    st.markdown(f"{chip(f'{conteggio.get(1, 0)} in rialzo', 'green')} {chip(f'{conteggio.get(-1, 0)} in ribasso', 'red')} "
-                f"{chip(f'{conteggio.get(0, 0)} neutri', 'violet')}", unsafe_allow_html=True)
+    st.markdown(
+        f'<div class="td-chips">{chip(f"{conteggio.get(1, 0)} in rialzo", "green")}'
+        f'{chip(f"{conteggio.get(-1, 0)} in ribasso", "red")}'
+        f'{chip(f"{conteggio.get(0, 0)} neutri", "violet")}</div>',
+        unsafe_allow_html=True,
+    )
     f1, f2 = st.columns([1, 2])
     solo_attivi = f1.toggle("Solo segnali attivi", True, key=f"attivi_{p['id']}")
     cerca = f2.text_input("Cerca", "", key=f"cerca_{p['id']}", placeholder="🔎 Cerca: BTC, Eni, oro…",
@@ -221,14 +239,22 @@ def segnali_bot(broker, p: dict) -> None:
         t = t[t["segnale"] != 0]
     if cerca:
         t = t[t["simbolo"].str.contains(cerca, case=False) | t["nome"].str.contains(cerca, case=False)]
+    ha_punteggio = "punteggio" in t.columns and t["punteggio"].notna().any()
+    if ha_punteggio:
+        t = t.assign(_abs_p=t["punteggio"].abs()).sort_values("_abs_p", ascending=False).drop(columns="_abs_p")
     t["segnale"] = t["segnale"].map(SEGNALE)
     t["mercato"] = t["mercato"].map(nome_mercato)
     t["aperto"] = t["aperto"].map({1: "🟢 aperto", 0: "🌙 chiuso"})
     t["umore"] = t["notizie"].map(etichetta)
-    st.dataframe(t[["nome", "simbolo", "mercato", "segnale", "umore", "prezzo", "aperto", "nota"]],
+    colonne = ["nome", "simbolo", "mercato", "segnale"] + (["punteggio"] if ha_punteggio else []) + [
+        "umore", "prezzo", "aperto", "nota"
+    ]
+    st.dataframe(t[colonne],
                  hide_index=True, width="stretch", height=380,
                  column_config={"nome": "Mercato", "simbolo": "Simbolo", "mercato": "Categoria",
-                                "segnale": "Il grafico dice", "umore": "Le notizie dicono",
+                                "segnale": "Il grafico dice",
+                                "punteggio": st.column_config.NumberColumn("Punteggio", format="%+.2f"),
+                                "umore": "Le notizie dicono",
                                 "prezzo": st.column_config.NumberColumn("Prezzo", format="%.4f"),
                                 "aperto": "Borsa", "nota": "Note del bot"})
 
@@ -368,7 +394,7 @@ def ordine_manuale(p: dict) -> None:
 # =========================================================================== STORICO
 
 def pagina_storico() -> None:
-    intestazione("📜", "Storico", "Tutti gli acquisti e le vendite dei 5 bot e tuoi, dal primo giorno.")
+    intestazione("📜", "Storico", "Tutti gli acquisti e le vendite dei 5 agenti e tuoi, dal primo giorno, con la motivazione di ogni scelta.")
     nomi = [p["nome"] for p in portafogli()]
     righe, riepiloghi = [], []
     for p in portafogli():
