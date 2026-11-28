@@ -3,9 +3,9 @@
 name: Bot trading demo
 
 on:
-  # gli ordini dal sito lo fanno partire subito tramite il workflow "ordine.yml" del ramo "ordini"
+  # il Cloudflare Worker lo avvia puntuale ogni 15 minuti; questo cron orario fa da backup
   schedule:
-    - cron: "7,22,37,52 * * * *"   # ogni 15 minuti fuori dai minuti di punta (GitHub può ritardare qualche minuto)
+    - cron: "17 * * * *"
   workflow_dispatch:
     inputs:
       azzera:
@@ -51,8 +51,16 @@ jobs:
       - name: Recupera gli ordini inviati dal sito
         run: |
           if git fetch --depth=1 origin ordini; then
-            git checkout FETCH_HEAD -- ordini/ || echo "Nessun ordine"
-            git checkout FETCH_HEAD -- giocatori/ || echo "Nessun giocatore"
+            if git ls-tree -d --name-only FETCH_HEAD ordini | grep -q "^ordini$"; then
+              git checkout FETCH_HEAD -- ordini/
+            else
+              echo "Nessun ordine"
+            fi
+            if git ls-tree -d --name-only FETCH_HEAD giocatori | grep -q "^giocatori$"; then
+              git checkout FETCH_HEAD -- giocatori/
+            else
+              echo "Nessun giocatore"
+            fi
           fi
 
       - name: Giro del bot
@@ -70,7 +78,14 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add dati
           git commit -q -m "Portafogli aggiornati $(date -u '+%Y-%m-%d %H:%M') UTC"
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" dati
+          for i in 1 2 3; do
+            if git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" dati; then
+              exit 0
+            fi
+            echo "Tentativo push $i fallito, riprovo tra 5s..."
+            sleep 5
+          done
+          exit 1
 
       - name: Tieni attivo il bot (GitHub spegne i workflow programmati dopo 60 giorni senza modifiche)
         continue-on-error: true

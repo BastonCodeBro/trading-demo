@@ -1,0 +1,22 @@
+{
+  "name": "trading-demo-cron",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-28",
+  "triggers": {
+    "crons": ["*/15 * * * *"]
+  },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true
+    },
+    "traces": {
+      "enabled": true
+    }
+  },
+  "vars": {
+    "GITHUB_REPO": "BastonCodeBro/trading-demo",
+    "GITHUB_WORKFLOW": "bot.yml",
+    "GITHUB_REF": "main"
+  }
+}

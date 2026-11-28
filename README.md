@@ -16,7 +16,9 @@ Premi **▶ Avvia bot** nella barra laterale: la gara comincia. Il primo ciclo r
 **Dashboard:** <https://trading-demo-bastoncodebro.streamlit.app> ·
 **Bot:** <https://github.com/BastonCodeBro/trading-demo/actions>
 
-- **Il bot** gira gratis su GitHub Actions ogni 15 minuti (file `.github/workflows/bot.yml`).
+- **Il bot** gira gratis su GitHub Actions ([.github/workflows/bot.yml](.github/workflows/bot.yml)).
+  Per evitare i salti dello scheduler gratuito di GitHub, un **Cloudflare Worker** (`worker/`, piano gratuito)
+  lancia puntualmente il bot **ogni 15 minuti** (`*/15 * * * *`), con backup orario su GitHub.
   I portafogli vengono salvati nel ramo `dati` del repository.
   Lo trovi in GitHub → scheda **Actions** → "Bot trading demo": da lì puoi anche farlo girare subito
   (**Run workflow**) o azzerare tutti i portafogli (spunta "azzera").
